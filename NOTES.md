@@ -133,6 +133,7 @@ Objects: `rock {r}`, `tree {name, needs:[statue ids], story}` (great tree; `need
   - PeerJS is replaced by `tools/test/fakepeer.js` (a BroadcastChannel broker, so two tabs can play together),
   - Firestore calls are intercepted with Playwright's `route` and kept in memory,
   - a debug hook `window.__t = {me, physics, questTick, W, prog, NET, level, ...}` is injected after `let mode='menu';` (never in the real file).
+- **Test suite** in `tools/test/suite/` (Node + Playwright): `harness.js` builds the test copy; run e.g. `node tools/test/suite/t_trees.js`. Suites: `t_all` (host loss and takeover, 6 cases), `t_fly` + `t_ceil` (bot flights, rock collision), `t_layers` (islands + layer picker), `t_groups` (multi-select, groups), `t_statues` + `t_stnet` + `t_awake` (named witches, seed spending, online wake, awake look), `t_trees` + `t_ch1` (trees, clouds, sparks, Listen, chapter end). Each prints PASS/FAIL. Run them all before pushing.
 - **Bot flights** drive `physics()` directly with scripted inputs to check that every quest is solvable as designed (e.g. high jump only with full speed, slow jump fails, bird runner beats the bird). Re-run them after changing physics or the default level.
 - Visual look and feel must be checked by the designer on a real device.
 
@@ -141,6 +142,13 @@ Objects: `rock {r}`, `tree {name, needs:[statue ids], story}` (great tree; `need
 Racing prototype: hub of 14 rings over a low-poly forest, 3 laps, ground-hugging speed boost, obstacles stun, tilt steering, PeerJS lobby with 4-letter codes (host-authoritative race state), synthesized music. Not developed further.
 
 ## Open points / ideas
+
+- **State after the 2026-11-29 session:** host takeover, island undersides with solid rock, ground layers (floating islands) with base heights and a layer picker, multi-select and groups, named stone witches with seed amounts (spent on waking) and an awakened look, trees with witch lists, void clouds, sparks and *Listen* are all live. Not yet checked on a real device: the look of undersides, awake statues, clouds and sparks, and the touch use of *Select*.
+- Playtest: the seed-1 gap jump now needs take-off speed ~15 (the old "lift onto the top" helper is gone).
+- Computer witches move by scripted easing and can pass through islands and rock.
+- Editor: heights shown on the map are relative to the layer base; the 2D colours ignore the base. A side slice view was discussed and skipped.
+- The claude.ai design doc ("Hexwind: Storyteller grove design") predates this session; NOTES.md is the up-to-date source.
+- Area pattern still to build: colour/fog/music returning per area, witch skill rewards, a tree's spread-out environment changes.
 
 - Playtest chapter one with friends; tune timings (bird 6.5 s, jump distances) from real play.
 - Heat map: a *measured* layer (where players actually interact) was planned; only the planned purpose layer exists.
