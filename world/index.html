@@ -634,6 +634,7 @@ async function cloudSave(code){const c=cloudCfg();if(!c)return;const body={field
 let cloudTimer=0;function scheduleCloudSave(){if(NET.role!=='host'||!cloudCfg())return;clearTimeout(cloudTimer);cloudTimer=setTimeout(()=>cloudSave(NET.code).catch(e=>hint('Could not save the world online: '+e.message,4500)),2500)}
 
 // ================= SHARED-WORLD SESSION (PeerJS: the world code is also the room)
+const HOST_TIMEOUT=8000,CLIENT_TIMEOUT=10000,REOPEN_FOR=75000; // silence (ms) after which the host / a client counts as gone; how long a takeover keeps retrying
 const PREFIX='hexwind-grove-v1-',COLOR_NAMES=['Red','Teal','Gold','Purple'];
 const witchName=id=>id===NET.myId?'You':`${COLOR_NAMES[id%4]} witch`;
 function netStatsRender(){if($('netStats').classList.contains('hidden'))return;const now=performance.now(),lines=[];for(const [id,r] of NET.remote){if(!r.tr)continue;const st=r.tr.stats(now);lines.push(`${COLOR_NAMES[id%4]}: ${st.rate.toFixed(1)} updates/s, gap avg ${st.mean.toFixed(0)} ms, max ${st.max.toFixed(0)} ms, shown ${Math.round(r.tr.delay)} ms behind`)}lines.push(NET.fastConn||NET.fast.size?'Positions use the fast channel':'Positions use the strict channel');$('netStatsTxt').innerHTML='';for(const l of lines){const d=document.createElement('div');d.textContent=l;$('netStatsTxt').append(d)}}
@@ -685,9 +686,9 @@ function receiveLevel(l){if(!l||!Array.isArray(l.ground)||!Array.isArray(l.objec
 // host side
 function onClientConn(conn){
  if(conn.metadata&&conn.metadata.fast){const id=conn.metadata.id;conn.on('open',()=>{if(NET.conns.has(id))NET.fast.set(id,conn);else conn.close()});conn.on('data',d=>{const r=NET.remote.get(id);if(d&&d.t==='st'&&validState(d.s)&&r){r.s=d.s;r.t=performance.now();(r.tr||(r.tr=new Track())).push(d.s[10],d.s,r.t)}});const off=()=>{if(NET.fast.get(id)===conn)NET.fast.delete(id)};conn.on('close',off);conn.on('error',off);return}
- conn.on('open',()=>{if(NET.conns.size>=3){try{conn.send({t:'full'})}catch{}setTimeout(()=>conn.close(),400);return}const used=new Set([0,...NET.remote.keys()]);let id=1;while(used.has(id))id++;conn._id=id;NET.conns.set(id,conn);NET.remote.set(id,{s:null,t:0});recolor();netInfo();
+ conn.on('open',()=>{if(NET.conns.size>=3){try{conn.send({t:'full'})}catch{}setTimeout(()=>conn.close(),400);return}const used=new Set([0,...NET.remote.keys()]);let id=1;while(used.has(id))id++;conn._id=id;conn._seen=performance.now();NET.conns.set(id,conn);NET.remote.set(id,{s:null,t:0});recolor();netInfo();
   try{conn.send({t:'wel',id,level,q:snapshot(),pen:NET.pen,code:NET.code})}catch{}fx('hint',`${COLOR_NAMES[id%4]} witch joined the world.`,3000)});
- conn.on('data',d=>{if(!d||typeof d!=='object'||conn._id==null)return;const id=conn._id,r=NET.remote.get(id);
+ conn.on('data',d=>{if(!d||typeof d!=='object'||conn._id==null)return;conn._seen=performance.now();const id=conn._id,r=NET.remote.get(id);
   if(d.t==='st'&&validState(d.s)&&r){r.s=d.s;r.t=performance.now();(r.tr||(r.tr=new Track())).push(d.s[10],d.s,r.t)}
   else if(d.t==='col'){const sd=W.seeds.find(x=>x.id===d.id);if(sd&&!sd.got&&sd.released&&!sd.carried)collect(sd)}
   else if(d.t==='bonk')startleBird();
@@ -695,25 +696,28 @@ function onClientConn(conn){
   else if(d.t==='penOff'){if(NET.pen===id){NET.pen=null;netSend({t:'pen',id:null});netInfo()}}
   else if(d.t==='lvl'&&NET.pen===id){receiveLevel(d.level);netSend({t:'lvl',level:d.level},id);scheduleCloudSave()}});
  const drop=()=>{if(conn._id==null||!NET.conns.has(conn._id))return;const id=conn._id;NET.conns.delete(id);const fc=NET.fast.get(id);if(fc){NET.fast.delete(id);try{fc.close()}catch{}}dropRemote(id);if(NET.pen===id){NET.pen=null;netSend({t:'pen',id:null})}netInfo()};
- conn.on('close',drop);conn.on('error',drop);
+ conn._drop=drop;conn.on('close',drop);conn.on('error',drop);
 }
 // client side
 function onHostData(d){
- if(!d||typeof d!=='object')return;
- if(d.t==='wel'){NET.myId=d.id;NET.pen=d.pen;level=d.level;NET.lastQt=0;try{const f=NET.peer.connect(PREFIX+NET.code,{reliable:false,serialization:'json',metadata:{fast:1,id:d.id}});f.on('open',()=>{NET.fastConn=f;netStatsRender()});f.on('data',onHostData);f.on('close',()=>{if(NET.fastConn===f)NET.fastConn=null})}catch{}loadProg(null);startGame('world');applySnapshot(d.q);recolor();netInfo();hint(`You joined world ${NET.code}.`,3500)}
+ if(!d||typeof d!=='object')return;NET.lastHost=performance.now();
+ if(d.t==='wel'){NET.reopenUntil=0;NET.myId=d.id;NET.pen=d.pen;level=d.level;NET.lastQt=0;try{const f=NET.peer.connect(PREFIX+NET.code,{reliable:false,serialization:'json',metadata:{fast:1,id:d.id}});f.on('open',()=>{NET.fastConn=f;netStatsRender()});f.on('data',onHostData);f.on('close',()=>{if(NET.fastConn===f)NET.fastConn=null})}catch{}loadProg(null);startGame('world');applySnapshot(d.q);recolor();netInfo();hint(`You joined world ${NET.code}.`,3500)}
  else if(d.t==='full')leaveWorld('That world already has four witches.');
  else if(d.t==='ss'){const now=performance.now(),seen=new Set();for(const a of d.p||[]){if(!Array.isArray(a))continue;const id=a[0];if(id===NET.myId)continue;const s=a.slice(1);if(!validState(s))continue;seen.add(id);if(!NET.remote.has(id)){NET.remote.set(id,{s:null,t:0});recolor()}const r=NET.remote.get(id);r.s=s;r.t=now;(r.tr||(r.tr=new Track())).push(s[10],s,now)}for(const id of [...NET.remote.keys()])if(!seen.has(id))dropRemote(id);applySnapshot(d.q);netInfo()}
  else if(d.t==='ev'){if(d.k==='say')say(d.a,d.b==='end'?showEnd:null);else if(d.k==='flash')flash(d.a,d.b);else if(d.k==='hint')hint(d.a,d.b);else if(d.k==='sfx'&&audio[d.a])audio[d.a]()}
  else if(d.t==='pen'){NET.pen=d.id;if(NET.wantPen){NET.wantPen=false;if(d.id===NET.myId)openEditorNow();else hint(`${witchName(d.id)} is editing right now.`,3500)}netInfo()}
  else if(d.t==='lvl')receiveLevel(d.level);
 }
-function netTick(dt){NET.acc+=dt;if(NET.acc>0.3)NET.acc=0.066;if(NET.role==='host'&&NET.acc>=0.066){NET.acc-=0.066;const p=[[NET.myId,...myState()]];for(const [id,r] of NET.remote)if(r.s)p.push([id,...r.s]);netSendFast({t:'ss',p,q:snapshot()})}else if(NET.role==='client'&&NET.acc>=0.05){NET.acc-=0.05;netSendFast({t:'st',s:myState()})}}
+function netTick(dt){const now=performance.now();
+ if(NET.role==='client'&&NET.lastHost&&now-NET.lastHost>HOST_TIMEOUT){hostLost();return} // host vanished without closing (e.g. phone tab killed)
+ if(NET.role==='host')for(const [id,c] of NET.conns){const r=NET.remote.get(id);if(now-Math.max(r&&r.t||0,c._seen||0)>CLIENT_TIMEOUT){try{c.close()}catch{}c._drop&&c._drop()}}
+ NET.acc+=dt;if(NET.acc>0.3)NET.acc=0.066;if(NET.role==='host'&&NET.acc>=0.066){NET.acc-=0.066;const p=[[NET.myId,...myState()]];for(const [id,r] of NET.remote)if(r.s)p.push([id,...r.s]);netSendFast({t:'ss',p,q:snapshot()})}else if(NET.role==='client'&&NET.acc>=0.05){NET.acc-=0.05;netSendFast({t:'st',s:myState()})}}
 function clientTick(){const B=W.bird;if(B&&NET.birdTr){const sm=NET.birdTr.sample(performance.now());if(sm){const v=sm.a?[0,1,2].map(j=>sm.a[j]+(sm.c[j]-sm.a[j])*sm.k):sm.v;B.pos.set(v[0],v[1],v[2]);B.m.position.copy(B.pos);B.m.rotation.y+=0.03;if(B.s.carried&&B.state!=='nest')B.s.m.position.set(v[0],v[1]-1,v[2])}}for(const sd of W.seeds){if(sd.got||!sd.released||sd.carried||sd.asked)continue;if(Math.hypot(me.x-sd.m.position.x,me.y-sd.m.position.y,me.z-sd.m.position.z)<3){sd.asked=true;netSend({t:'col',id:sd.id});setTimeout(()=>sd.asked=false,1500)}}}
 // opening a world: whoever opens a code first hosts it; later arrivals join that host
 function openWorld(code,create){
  code=String(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(code.length<4){netStatus('World codes have 6 letters or digits.');return}
  if(typeof Peer==='undefined'){netStatus('Could not load the multiplayer library. Check your internet connection.');return}
- audio.init();enableMotion();leavePeer();NET.code=code;netStatus(create?'Creating the world…':'Opening the world…');setMenuBusy(true);
+ clearTimeout(NET.reopenTimer);audio.init();enableMotion();leavePeer();NET.code=code;netStatus(create?'Creating the world…':performance.now()<NET.reopenUntil?'The host left. Reopening the world…':'Opening the world…');setMenuBusy(true);
  const solo=JSON.parse(JSON.stringify(level));NET.soloLevel=solo;
  const peer=new Peer(PREFIX+code,{debug:0});NET.peer=peer;
  peer.on('open',async()=>{
@@ -722,23 +726,28 @@ function openWorld(code,create){
   else{if(!cloudCfg()){failOpen('Nobody is in this world right now, and online saving is not set up on this page.');return}
    try{data=await cloudLoad(code)}catch(e){failOpen('Could not load the world: '+e.message);return}
    if(!data){failOpen(`No world found with code ${code}.`);return}}
-  NET.role='host';NET.myId=0;level=data.level;loadProg(data.prog);startGame('world');recolor();netInfo();
+  NET.role='host';NET.reopenUntil=0;NET.myId=0;level=data.level;loadProg(data.prog);startGame('world');recolor();netInfo();
   if(create){if(cloudCfg())cloudSave(code).catch(e=>hint('Could not save the world online: '+e.message,5000));say([['',`Your world is open. Its code is ${code}.`],['','Friends open this page, type the code and tap Open to join you. Anyone with the code can play and edit.']])}
   else hint(`World ${code} is open. Friends can join with this code.`,4500);
  });
  peer.on('connection',onClientConn);
- peer.on('error',e=>{if(e.type==='unavailable-id'){try{peer.destroy()}catch{}joinWorld(code)}else if(NET.role==='solo')failOpen('Connection problem: '+e.type);else hint('Connection problem: '+e.type,4000)});
+ peer.on('error',e=>{if(e.type==='unavailable-id'&&NET.role==='host'){leaveWorld('',true);openWorld(code,false)}else if(e.type==='unavailable-id'){try{peer.destroy()}catch{}joinWorld(code)}else if(NET.role==='solo')failOpen('Connection problem: '+e.type);else hint('Connection problem: '+e.type,4000)});
  peer.on('disconnected',()=>{try{peer.reconnect()}catch{}});
 }
 function joinWorld(code){
  const peer=new Peer({debug:0});NET.peer=peer;NET.role='client';
- peer.on('open',()=>{const c=peer.connect(PREFIX+code,{reliable:true,serialization:'json'});NET.hostConn=c;c.on('open',()=>c.send({t:'hi'}));c.on('data',onHostData);c.on('close',()=>{if(NET.role==='client'){const code2=NET.code;leaveWorld('');netStatus('The host left. Reopening the world…');setTimeout(()=>openWorld(code2,false),600+Math.random()*1500)}})});
+ peer.on('open',()=>{const c=peer.connect(PREFIX+code,{reliable:true,serialization:'json'});NET.hostConn=c;c.on('open',()=>c.send({t:'hi'}));c.on('data',onHostData);c.on('close',()=>{if(NET.peer===peer)hostLost()})});
  peer.on('error',e=>{if(e.type==='peer-unavailable')openWorld(code,false);else failOpen('Connection problem: '+e.type)});
- setTimeout(()=>{if(NET.role==='client'&&mode==='menu')failOpen('Could not reach that world. Try again.')},15000);
+ const retry=performance.now()<NET.reopenUntil;
+ setTimeout(()=>{if(NET.peer!==peer||NET.role!=='client'||mode!=='menu')return;
+  if(performance.now()<NET.reopenUntil){leavePeer();NET.role='solo';netStatus('Taking over the world: waiting for the old host to time out…');NET.reopenTimer=setTimeout(()=>openWorld(code,false),1500)} // its id is still registered at the broker
+  else failOpen('Could not reach that world. Try again.')},retry?6000:15000);
 }
+// the host is gone: reopen the world so whoever comes first becomes the new host
+function hostLost(){if(NET.role!=='client')return;const code=NET.code;leaveWorld('');netStatus('The host left. Reopening the world…');NET.reopenUntil=performance.now()+REOPEN_FOR;NET.reopenTimer=setTimeout(()=>openWorld(code,false),600+Math.random()*1500)}
 function failOpen(msg){leavePeer();NET.role='solo';setMenuBusy(false);netStatus(msg)}
-function leavePeer(){for(const c of NET.conns.values())try{c.close()}catch{}NET.conns.clear();try{NET.hostConn&&NET.hostConn.close()}catch{}NET.hostConn=null;try{NET.peer&&NET.peer.destroy()}catch{}NET.peer=null;for(const id of [...NET.remote.keys()])dropRemote(id);NET.pen=null;NET.wantPen=false;NET.saved=0;for(const c of NET.fast.values())try{c.close()}catch{}NET.fast.clear();try{NET.fastConn&&NET.fastConn.close()}catch{}NET.fastConn=null;NET.lastQt=0}
-function leaveWorld(msg){const wasHost=NET.role==='host';if(wasHost&&cloudCfg()){clearTimeout(cloudTimer);cloudSave(NET.code).catch(()=>{})}NET.role='solo';leavePeer();level=store.get('level',null)||defaultLevel();if(level.version!==2)level=defaultLevel();NET.myId=0;recolor();showMenu();setMenuBusy(false);netStatus(msg||'');netInfo()}
+function leavePeer(){for(const c of NET.conns.values())try{c.close()}catch{}NET.conns.clear();try{NET.hostConn&&NET.hostConn.close()}catch{}NET.hostConn=null;try{NET.peer&&NET.peer.destroy()}catch{}NET.peer=null;for(const id of [...NET.remote.keys()])dropRemote(id);NET.pen=null;NET.wantPen=false;NET.saved=0;for(const c of NET.fast.values())try{c.close()}catch{}NET.fast.clear();try{NET.fastConn&&NET.fastConn.close()}catch{}NET.fastConn=null;NET.lastQt=0;NET.lastHost=0}
+function leaveWorld(msg,noSave){clearTimeout(NET.reopenTimer);NET.reopenUntil=0;const wasHost=NET.role==='host';if(wasHost&&!noSave&&cloudCfg()){clearTimeout(cloudTimer);cloudSave(NET.code).catch(()=>{})}NET.role='solo';leavePeer();level=store.get('level',null)||defaultLevel();if(level.version!==2)level=defaultLevel();NET.myId=0;recolor();showMenu();setMenuBusy(false);netStatus(msg||'');netInfo()}
 function setMenuBusy(b){for(const id of ['openWorldBtn','createWorldBtn','newBtn','contBtn'])$(id).disabled=b}
 
 // ================= GAME FLOW

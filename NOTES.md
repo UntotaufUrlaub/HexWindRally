@@ -88,7 +88,7 @@ Objects: `rock {r}`, `tree` (the Storyteller; revival target), `nest` (bonk targ
 
 ### Multiplayer (shared worlds)
 
-- **One code per world.** Opening a code first tries to register PeerJS id `hexwind-grove-v1-CODE`. Success → you are the host and the world loads from Firestore (or is created from your local level). Id taken → you join that host. If the host leaves, a client automatically reopens the world and becomes host.
+- **One code per world.** Opening a code first tries to register PeerJS id `hexwind-grove-v1-CODE`. Success → you are the host and the world loads from Firestore (or is created from your local level). Id taken → you join that host. If the host leaves, a client automatically reopens the world and becomes host. "Leaves" also means silent: a host that sends nothing for 8 s (`HOST_TIMEOUT`, e.g. a killed or frozen phone tab) counts as gone. Each client then waits a random 0.6–2.1 s and tries to claim the id: the first one wins, the others join it. While the dead host's id is still registered at the PeerJS broker (until the broker notices the host is gone), clients keep retrying for up to 75 s (`REOPEN_FOR`). The new host loads the world from Firestore (the last save is at most ~2.5 s old). The host also drops a client that has been silent for 10 s (`CLIENT_TIMEOUT`), which frees its slot and the editor pen.
 - **Host is authoritative** for quests, the bird, zones and computer witches. Clients simulate only their own flight and report pickups/bonks.
 - **Messages** (JSON): client→host `hi`, `st` (own state), `col` (seed pickup), `bonk`, `pen?`, `penOff`, `lvl`; host→client `wel` (id, level, snapshot, pen), `ss` (all player states + quest snapshot, ~15/s), `ev` (say/flash/hint/sfx), `pen`, `lvl`, `full`.
 - **Two channels per client:** a strict (reliable, ordered) one for everything important and a loose one (`reliable:false`, metadata `{fast:1,id}`) for `st`/`ss`, so a lost packet doesn't freeze movement.
@@ -110,7 +110,7 @@ Objects: `rock {r}`, `tree` (the Storyteller; revival target), `nest` (bonk targ
 
 ## Working with Claude on this repository
 
-- **GitHub connection:** the Claude GitHub App is installed on this repository only (*Only select repositories*). Claude can push here; other repositories are read-only (verified 2026-11-29). Pushes to `main` go live via GitHub Pages within a couple of minutes. Ask the designer whether to push to `main` or open a pull request.
+- **GitHub connection:** the Claude GitHub App is installed on this repository only (*Only select repositories*). Claude can push here; other repositories are read-only (verified 2026-11-29). Pushes to `main` go live via GitHub Pages within a couple of minutes. No pull requests needed: commit to `main`, but ask the designer in the chat for permission before each commit and push.
 - **Claude's sandbox has no general internet:** it cannot reach unpkg, PeerJS's broker or Firebase, and cannot see the 3D view. Tests run in headless Chrome (Playwright) against a test copy of the page where:
   - `three` is mapped to `tools/test/three-stub.js` (just enough of Three.js for the game logic to run),
   - PeerJS is replaced by `tools/test/fakepeer.js` (a BroadcastChannel broker, so two tabs can play together),
