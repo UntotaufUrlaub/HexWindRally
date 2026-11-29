@@ -63,7 +63,7 @@ One `<script type="module">`, organised in marked sections (`// ================
 | ONLINE WORLDS | Firestore over plain REST (`cloudLoad`, `cloudSave`, `scheduleCloudSave`). Config in `const FIREBASE`. |
 | SHARED-WORLD SESSION | PeerJS networking, snapshots, interpolation (`Track`), editor pen, join/host logic. |
 | GAME FLOW | `startGame(kind)` with kind `new`, `continue`, `edit` (test play from editor, no saving), `world` (shared world). `showMenu`, `respawn`. |
-| EDITOR | Top-down 2D canvas editor (`ed`), toolbar groups Ground/Objects/Quest, **layer picker** (▼ name ▲; tap the name for the layer's base height; layers above hidden, below dimmed, new items go on the shown layer, items have a `layer` field), properties panel, undo, purpose map, level file import/export. |
+| EDITOR | Top-down 2D canvas editor (`ed`), toolbar groups Ground/Objects/Quest, **layer picker** (▼ name ▲; tap the name for the layer's base height; layers above hidden, below dimmed, new items go on the shown layer, items have a `layer` field), **multi-select and groups** (*Select* button or Shift: tap to add/remove, drag a box; drag any picked item to move all; *Group* stores a shared `grp` on the items so tapping one picks the whole group, a second tap picks just that one; Ungroup, Duplicate, Delete, layer for the whole selection), properties panel, undo, purpose map, level file import/export. |
 | LOOP | `frame()`: physics, quests or client tick, companions, remote witches, net tick, camera, render. |
 
 ### Flight model (`P`)
@@ -86,6 +86,8 @@ Controls: keyboard A/D steer, W push (accelerate/dive), S pull (take off/climb/b
 Ground **base areas** decide where ground exists (top-most wins): `circle {x,z,r,h}`, `rect` = slope `{x,z,w,l,rot°,h0,h1}` (h0 at the back, h1 at the front along `rot`), `path` = walkway `{w, pts:[[x,z,h],...]}`. Flags: `rough`, `hidden` (until raised by a statue or zone), `id`, `tags` (purposes).
 
 Ground **shapers** bend what is under them: `hill {x,z,r,h,h0,soft}` (h = top, h0 = foot; soft 0 cone … 1 plateau; a pit is a hill with h < h0) and `ridge {w, side, h0, pts:[[x,z,h],...]}`. `mode`: `blend` (ease toward the shape's height), `raise` (at least; can create ground over void), `lower` (at most), `add` (on top). `rough`: `keep` / `smooth` / `rough`.
+
+All areas and objects may also have `layer` and `grp` (group name).
 
 Objects: `rock {r}`, `tree` (the Storyteller; revival target), `nest` (bonk target), `statue {raises}`, `seed {hidden}` (hidden = caged until a zone frees it), `birdseed {nest, zone, grab}`, `zone {r, need, target}` (target: a seed id → free it, a gate id → open it, a hidden ground id → raise it, a fence id → lowered while the zone holds), `fence {r}`, `gate {w, rot}`. All have `x, z, id, tags`.
 
