@@ -42,6 +42,8 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .help textarea{width:100%;height:auto;padding:10px;font:12px/1.4 ui-monospace,monospace;margin:6px 0}
 .rules{font:11px/1.35 ui-monospace,monospace;background:#120f24;border-radius:10px;padding:10px;overflow-x:auto;user-select:text;-webkit-user-select:text;color:#d6cdf3}
 .status{min-height:1.2em;margin:10px 0 0;color:var(--gold);font-weight:700}
+#netStats{position:absolute;right:max(14px,env(safe-area-inset-right));top:64px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:12.5px;font-weight:700;text-shadow:none;pointer-events:auto;max-width:min(320px,80vw)}
+#netStats button{margin-top:8px}
 #netInfo{margin-top:4px;font-size:13px;color:#cfe8ff}
 .tt{display:flex;align-items:center;gap:10px;margin:4px 0 8px}.tt span{flex:1}
 .tbar{position:relative;height:14px;border-radius:7px;background:rgba(255,255,255,.12);margin:0 0 8px}
@@ -106,9 +108,10 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 
 <div id="hud" class="hidden">
  <div class="tl"><div id="obj"></div><div id="seeds"></div><div id="zoneInfo"></div><div id="netInfo"></div></div>
- <div class="tr"><button id="edBtn" class="ghost sm">Editor</button><button id="resetBtn" class="ghost sm" title="Back to your last wind seed">Reset</button><button id="muteBtn" class="ghost sm">Sound on</button><button id="menuBtn" class="ghost sm">Menu</button></div>
+ <div class="tr"><button id="netBtn" class="ghost sm hidden">Net</button><button id="edBtn" class="ghost sm">Editor</button><button id="resetBtn" class="ghost sm" title="Back to your last wind seed">Reset</button><button id="muteBtn" class="ghost sm">Sound on</button><button id="menuBtn" class="ghost sm">Menu</button></div>
  <div id="msg"></div>
  <div id="hint"></div>
+ <div id="netStats" class="hidden"><div id="netStatsTxt"></div><button id="netCopy" class="sm">Copy log</button></div>
  <div class="bl"><span id="spdLbl">Speed</span><div class="spd"><i id="spdFill"></i><b id="liftTick"></b></div></div>
  <div class="br"><button id="recenter" class="ghost sm hidden">Recenter</button></div>
 </div>
@@ -598,7 +601,7 @@ function assignRoles(){
 }
 function updateMates(dt,now){
  mates.forEach((m,i)=>{m.w.root.visible=mode!=='menu'&&i<3-NET.remote.size});
- if(NET.role==='client'){mates.forEach((m,i)=>{const a=NET.ai[i];if(!a)return;const r=m.w.root.position;r.x+=(a[0]-r.x)*Math.min(1,dt*10);r.y+=(a[1]-r.y)*Math.min(1,dt*10);r.z+=(a[2]-r.z)*Math.min(1,dt*10);m.yaw=lerpAng(m.yaw,a[3],Math.min(1,dt*10));m.w.root.rotation.y=m.yaw;m.w.tilt.position.y=Math.sin(now/450+i)*0.08});return}
+ if(NET.role==='client'){mates.forEach((m,i)=>{const tr=(NET.aiTr||[])[i];const sm=tr&&tr.sample(now);if(!sm)return;let a;if(sm.a){a=[sm.a[0]+(sm.c[0]-sm.a[0])*sm.k,sm.a[1]+(sm.c[1]-sm.a[1])*sm.k,sm.a[2]+(sm.c[2]-sm.a[2])*sm.k,lerpAng(sm.a[3],sm.c[3],sm.k)]}else a=sm.v;const r=m.w.root.position;r.set(a[0],a[1],a[2]);m.yaw=a[3];m.w.root.rotation.y=m.yaw;m.w.tilt.position.y=Math.sin(now/450+i)*0.08});return}
  if(dlg.active&&NET.role==='solo'){mates.forEach((m,i)=>{m.w.tilt.position.y=Math.sin(now/450+i)*0.08});return}
  assignRoles();
  activeMates().forEach((m,i)=>{let tx,ty,tz,fast=false;const r=m.w.root.position,ro=m.role;
@@ -633,13 +636,24 @@ let cloudTimer=0;function scheduleCloudSave(){if(NET.role!=='host'||!cloudCfg())
 // ================= SHARED-WORLD SESSION (PeerJS: the world code is also the room)
 const PREFIX='hexwind-grove-v1-',COLOR_NAMES=['Red','Teal','Gold','Purple'];
 const witchName=id=>id===NET.myId?'You':`${COLOR_NAMES[id%4]} witch`;
+function netStatsRender(){if($('netStats').classList.contains('hidden'))return;const now=performance.now(),lines=[];for(const [id,r] of NET.remote){if(!r.tr)continue;const st=r.tr.stats(now);lines.push(`${COLOR_NAMES[id%4]}: ${st.rate.toFixed(1)} updates/s, gap avg ${st.mean.toFixed(0)} ms, max ${st.max.toFixed(0)} ms`)}lines.push(`Shown ${NET_DELAY} ms behind to smooth movement`);$('netStatsTxt').innerHTML='';for(const l of lines){const d=document.createElement('div');d.textContent=l;$('netStatsTxt').append(d)}}
 function netStatus(t){$('netStatus').textContent=t}
-function netInfo(){if(NET.role==='solo'){$('netInfo').textContent='';return}const n=1+NET.remote.size;let t=`World ${NET.code} · ${n} witch${n>1?'es':''} here`;if(NET.pen!=null)t+=` · ${witchName(NET.pen)} ${NET.pen===NET.myId?'are':'is'} editing`;if(NET.role==='host'&&NET.saved)t+=' · saved online';$('netInfo').textContent=t}
+function netInfo(){$('netBtn').classList.toggle('hidden',NET.role==='solo');if(NET.role==='solo'){$('netInfo').textContent='';$('netStats').classList.add('hidden');return}const n=1+NET.remote.size;let t=`World ${NET.code} · ${n} witch${n>1?'es':''} here`;if(NET.pen!=null)t+=` · ${witchName(NET.pen)} ${NET.pen===NET.myId?'are':'is'} editing`;if(NET.role==='host'&&NET.saved)t+=' · saved online';$('netInfo').textContent=t}
 function netSend(m,except){if(NET.role==='host'){for(const [id,c] of NET.conns)if(id!==except&&c.open)try{c.send(m)}catch{}}else if(NET.role==='client'&&NET.hostConn&&NET.hostConn.open)try{NET.hostConn.send(m)}catch{}}
 const makeCode=()=>{const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<6;i++)s+=a[Math.floor(Math.random()*a.length)];return s};
-const myState=()=>[r2(me.x),r2(me.y),r2(me.z),r2(me.yaw),r2(me.steerS),r2(me.vy),r2(me.spin),me.stun>0?1:0,me.grounded?1:0];
-const validState=s=>Array.isArray(s)&&s.length===9&&s.every(Number.isFinite);
-function snapshot(){const B=W.bird;return{got:[...prog.seeds],rel:[...prog.released],open:[...prog.opened],raised:[...raised],statue:prog.statue,revived:prog.revived,last:prog.last,
+const myState=()=>[r2(me.x),r2(me.y),r2(me.z),r2(me.yaw),r2(me.steerS),r2(me.vy),r2(me.spin),me.stun>0?1:0,me.grounded?1:0,r2(me.speed),Math.round(performance.now())];
+const validState=s=>Array.isArray(s)&&s.length===11&&s.every(Number.isFinite);
+// smooth motion for anything we only hear about now and then: show it ~0.1 s in the past and glide between
+// two received samples; if the next sample is late, keep going along the last speed for a moment
+const NET_DELAY=110;
+class Track{constructor(){this.buf=[];this.off=null;this.log=[]}
+ push(t,v,now){if(this.buf.length&&t<=this.buf[this.buf.length-1].t)return;const o=now-t;this.off=this.off==null?o:o<this.off?o:this.off+(o-this.off)*0.02;this.buf.push({t,v});if(this.buf.length>30)this.buf.shift();this.log.push([Math.round(now),t]);if(this.log.length>400)this.log.shift()}
+ sample(now){const b=this.buf;if(!b.length)return null;const tr=now-this.off-NET_DELAY;let i=b.length-1;if(tr>=b[i].t)return{v:b[i].v,ex:Math.min((tr-b[i].t)/1000,0.25)};while(i>0&&b[i-1].t>tr)i--;if(i===0)return{v:b[0].v,ex:0};const a=b[i-1],c=b[i];return{a:a.v,c:c.v,k:(tr-a.t)/((c.t-a.t)||1)}}
+ stats(now){const l=this.log.filter(e=>now-e[0]<5000);if(l.length<2)return{rate:l.length/5,mean:0,max:0};let mx=0,sum=0;for(let i=1;i<l.length;i++){const g=l[i][0]-l[i-1][0];sum+=g;if(g>mx)mx=g}return{rate:l.length/5,mean:sum/(l.length-1),max:mx}}}
+// position + facing from a track sample of player-state arrays
+function poseFrom(sm,out){if(!sm)return null;if(sm.a){const a=sm.a,c=sm.c,k=sm.k;out.x=a[0]+(c[0]-a[0])*k;out.y=a[1]+(c[1]-a[1])*k;out.z=a[2]+(c[2]-a[2])*k;out.yaw=lerpAng(a[3],c[3],k);out.s=c}else{const v=sm.v,e=sm.ex,sp=v[9]??0;out.x=v[0]+Math.sin(v[3])*sp*e;out.y=v[1]+(v[5]??0)*e;out.z=v[2]+Math.cos(v[3])*sp*e;out.yaw=v[3];out.s=v}return out}
+const pose={x:0,y:0,z:0,yaw:0,s:null};
+function snapshot(){const B=W.bird;return{t:Math.round(performance.now()),got:[...prog.seeds],rel:[...prog.released],open:[...prog.opened],raised:[...raised],statue:prog.statue,revived:prog.revived,last:prog.last,
  z:W.zones.map(z=>[z.count,z.active?1:0,z.done?1:0]),f:W.fences.map(f=>f.down?1:0),
  b:B?[B.state,r2(B.pos.x),r2(B.pos.y),r2(B.pos.z),r2(B.s.m.position.x),r2(B.s.m.position.y),r2(B.s.m.position.z),B.s.carried?1:0]:null,
  ai:activeMates().map(m=>{const p=m.w.root.position;return[r2(p.x),r2(p.y),r2(p.z),r2(m.yaw)]})}}
@@ -650,16 +664,16 @@ function applySnapshot(q){
  for(const s of W.seeds){if(prog.seeds.has(s.id)&&!s.got){seedVisual(s);audio.seed()}if(prog.released.has(s.id)&&!s.released)releaseSeed(s,true)}
  for(const g of W.gates)if(prog.opened.has(g.o.id)&&!g.open)openGate(g,true);
  W.zones.forEach((z,i)=>{const v=(q.z||[])[i];if(v){z.count=v[0];z.active=!!v[1];z.done=!!v[2]}});W.fences.forEach((f,i)=>f.down=!!(q.f||[])[i]);if(W.statue)W.statue.awake=prog.statue;
- const B=W.bird;if(B){if(q.b){B.state=q.b[0];B.pos.set(q.b[1],q.b[2],q.b[3]);B.m.position.copy(B.pos);B.m.visible=true;B.s.carried=!!q.b[7];if(!B.s.got)B.s.m.position.set(q.b[4],q.b[5],q.b[6])}else B.m.visible=false}
- NET.ai=q.ai||[];
+ const B=W.bird,tnow=performance.now();if(B){if(q.b){B.state=q.b[0];(NET.birdTr||(NET.birdTr=new Track())).push(q.t,[q.b[1],q.b[2],q.b[3]],tnow);B.m.visible=true;B.s.carried=!!q.b[7];if(!B.s.got)B.s.m.position.set(q.b[4],q.b[5],q.b[6])}else B.m.visible=false}
+ NET.ai=q.ai||[];NET.aiTr=NET.aiTr||[];NET.ai.forEach((a,i)=>{(NET.aiTr[i]||(NET.aiTr[i]=new Track())).push(q.t,a,tnow)});
  if([prog.seeds.size,prog.statue,prog.revived].join()!==before){applyLife();renderHud()}
 }
 // remote witches
 function remoteWitch(id){const r=NET.remote.get(id);if(!r.w){r.w=makeWitch(COLORS[id%4]);r.yaw=0;r.init=false}return r.w}
 function recolor(){mine.col.color.set(COLORS[NET.myId%4]);const used=[NET.myId%4,...[...NET.remote.keys()].map(i=>i%4)];const free=[0,1,2,3].filter(i=>!used.includes(i));mates.forEach((m,i)=>m.w.col.color.set(COLORS[free[i]??(i+1)%4]))}
 function dropRemote(id){const r=NET.remote.get(id);if(r&&r.w)scene.remove(r.w.root);NET.remote.delete(id);recolor();netInfo()}
-function updateRemotes(dt,now){for(const [id,r] of NET.remote){if(!r.s)continue;const w=remoteWitch(id),s=r.s,age=Math.min((now-r.t)/1000,0.25);const sp=0;const ex=s[0],ez=s[2];
- if(!r.init){w.root.position.set(ex,s[1],ez);r.yaw=s[3];r.init=true}else{w.root.position.lerp(tmpV.set(ex,s[1],ez),1-Math.exp(-dt*12));r.yaw=lerpAng(r.yaw,s[3],1-Math.exp(-dt*12))}
+function updateRemotes(dt,now){for(const [id,r] of NET.remote){if(!r.tr)continue;const w=remoteWitch(id);if(!poseFrom(r.tr.sample(now),pose))continue;const s=pose.s;
+ if(!r.init){w.root.position.set(pose.x,pose.y,pose.z);r.yaw=pose.yaw;r.init=true}else{const k=1-Math.exp(-dt*30);w.root.position.lerp(tmpV.set(pose.x,pose.y,pose.z),k);r.yaw=lerpAng(r.yaw,pose.yaw,k)}
  w.root.visible=mode!=='menu';w.root.rotation.y=r.yaw+s[6];w.tilt.rotation.z=s[4]*0.55;w.tilt.rotation.x=-s[5]/35;w.stars.visible=!!s[7];w.stars.rotation.y+=dt*8}}
 // world level changes made in the editor travel to everyone (and online)
 let lvlTimer=0;
@@ -672,7 +686,7 @@ function onClientConn(conn){
  conn.on('open',()=>{if(NET.conns.size>=3){try{conn.send({t:'full'})}catch{}setTimeout(()=>conn.close(),400);return}const used=new Set([0,...NET.remote.keys()]);let id=1;while(used.has(id))id++;conn._id=id;NET.conns.set(id,conn);NET.remote.set(id,{s:null,t:0});recolor();netInfo();
   try{conn.send({t:'wel',id,level,q:snapshot(),pen:NET.pen,code:NET.code})}catch{}fx('hint',`${COLOR_NAMES[id%4]} witch joined the world.`,3000)});
  conn.on('data',d=>{if(!d||typeof d!=='object'||conn._id==null)return;const id=conn._id,r=NET.remote.get(id);
-  if(d.t==='st'&&validState(d.s)&&r){r.s=d.s;r.t=performance.now()}
+  if(d.t==='st'&&validState(d.s)&&r){r.s=d.s;r.t=performance.now();(r.tr||(r.tr=new Track())).push(d.s[10],d.s,r.t)}
   else if(d.t==='col'){const sd=W.seeds.find(x=>x.id===d.id);if(sd&&!sd.got&&sd.released&&!sd.carried)collect(sd)}
   else if(d.t==='bonk')startleBird();
   else if(d.t==='pen?'){if(NET.pen==null||NET.pen===id)NET.pen=id;netSend({t:'pen',id:NET.pen});netInfo()}
@@ -686,13 +700,13 @@ function onHostData(d){
  if(!d||typeof d!=='object')return;
  if(d.t==='wel'){NET.myId=d.id;NET.pen=d.pen;level=d.level;loadProg(null);startGame('world');applySnapshot(d.q);recolor();netInfo();hint(`You joined world ${NET.code}.`,3500)}
  else if(d.t==='full')leaveWorld('That world already has four witches.');
- else if(d.t==='ss'){const now=performance.now(),seen=new Set();for(const a of d.p||[]){if(!Array.isArray(a))continue;const id=a[0];if(id===NET.myId)continue;const s=a.slice(1);if(!validState(s))continue;seen.add(id);if(!NET.remote.has(id)){NET.remote.set(id,{s:null,t:0});recolor()}const r=NET.remote.get(id);r.s=s;r.t=now}for(const id of [...NET.remote.keys()])if(!seen.has(id))dropRemote(id);applySnapshot(d.q);netInfo()}
+ else if(d.t==='ss'){const now=performance.now(),seen=new Set();for(const a of d.p||[]){if(!Array.isArray(a))continue;const id=a[0];if(id===NET.myId)continue;const s=a.slice(1);if(!validState(s))continue;seen.add(id);if(!NET.remote.has(id)){NET.remote.set(id,{s:null,t:0});recolor()}const r=NET.remote.get(id);r.s=s;r.t=now;(r.tr||(r.tr=new Track())).push(s[10],s,now)}for(const id of [...NET.remote.keys()])if(!seen.has(id))dropRemote(id);applySnapshot(d.q);netInfo()}
  else if(d.t==='ev'){if(d.k==='say')say(d.a,d.b==='end'?showEnd:null);else if(d.k==='flash')flash(d.a,d.b);else if(d.k==='hint')hint(d.a,d.b);else if(d.k==='sfx'&&audio[d.a])audio[d.a]()}
  else if(d.t==='pen'){NET.pen=d.id;if(NET.wantPen){NET.wantPen=false;if(d.id===NET.myId)openEditorNow();else hint(`${witchName(d.id)} is editing right now.`,3500)}netInfo()}
  else if(d.t==='lvl')receiveLevel(d.level);
 }
-function netTick(dt){NET.acc+=dt;if(NET.role==='host'&&NET.acc>=0.066){NET.acc=0;const p=[[NET.myId,...myState()]];for(const [id,r] of NET.remote)if(r.s)p.push([id,...r.s]);netSend({t:'ss',p,q:snapshot()})}else if(NET.role==='client'&&NET.acc>=0.05){NET.acc=0;netSend({t:'st',s:myState()})}}
-function clientTick(){for(const sd of W.seeds){if(sd.got||!sd.released||sd.carried||sd.asked)continue;if(Math.hypot(me.x-sd.m.position.x,me.y-sd.m.position.y,me.z-sd.m.position.z)<3){sd.asked=true;netSend({t:'col',id:sd.id});setTimeout(()=>sd.asked=false,1500)}}}
+function netTick(dt){NET.acc+=dt;if(NET.acc>0.3)NET.acc=0.066;if(NET.role==='host'&&NET.acc>=0.066){NET.acc-=0.066;const p=[[NET.myId,...myState()]];for(const [id,r] of NET.remote)if(r.s)p.push([id,...r.s]);netSend({t:'ss',p,q:snapshot()})}else if(NET.role==='client'&&NET.acc>=0.05){NET.acc-=0.05;netSend({t:'st',s:myState()})}}
+function clientTick(){const B=W.bird;if(B&&NET.birdTr){const sm=NET.birdTr.sample(performance.now());if(sm){const v=sm.a?[0,1,2].map(j=>sm.a[j]+(sm.c[j]-sm.a[j])*sm.k):sm.v;B.pos.set(v[0],v[1],v[2]);B.m.position.copy(B.pos);B.m.rotation.y+=0.03;if(B.s.carried&&B.state!=='nest')B.s.m.position.set(v[0],v[1]-1,v[2])}}for(const sd of W.seeds){if(sd.got||!sd.released||sd.carried||sd.asked)continue;if(Math.hypot(me.x-sd.m.position.x,me.y-sd.m.position.y,me.z-sd.m.position.z)<3){sd.asked=true;netSend({t:'col',id:sd.id});setTimeout(()=>sd.asked=false,1500)}}}
 // opening a world: whoever opens a code first hosts it; later arrivals join that host
 function openWorld(code,create){
  code=String(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(code.length<4){netStatus('World codes have 6 letters or digits.');return}
@@ -747,6 +761,8 @@ function startGame(kind,from){
 }
 function showMenu(){mode='menu';for(const s of ['hud','editor','endScreen'])$(s).classList.add('hidden');ed.on=false;$('menu').classList.remove('hidden');$('dlg').classList.add('hidden');dlg.active=false;$('contBtn').classList.toggle('hidden',!store.get('save',null));mine.root.visible=false;mates.forEach(m=>m.w.root.visible=false);canvas.style.filter='';raised.clear();buildTerrain();buildObjects()}
 $('newBtn').onclick=()=>startGame('new');
+$('netBtn').onclick=()=>{$('netStats').classList.toggle('hidden');netStatsRender()};setInterval(netStatsRender,1000);
+$('netCopy').onclick=()=>{const log={role:NET.role,delay:NET_DELAY,players:[...NET.remote].map(([id,r])=>({id,samples:r.tr?r.tr.log.slice(-300):[]}))};const t=JSON.stringify(log);(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>hint('Network log copied. Paste it into the chat.',3000)).catch(()=>hint('Could not copy automatically.',3000))};
 $('openWorldBtn').onclick=()=>openWorld($('worldCode').value,false);
 $('worldCode').addEventListener('input',e=>{e.target.value=e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'')});
 $('worldCode').addEventListener('keydown',e=>{if(e.key==='Enter')$('openWorldBtn').click()});
