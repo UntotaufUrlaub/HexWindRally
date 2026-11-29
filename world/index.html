@@ -57,6 +57,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 #seeds{margin-top:4px;color:var(--gold);font-size:15px}
 #seeds i{display:inline-block;width:12px;height:12px;border-radius:3px;transform:rotate(45deg);margin-right:6px;border:2px solid var(--gold)}
 #seeds i.got{background:var(--gold)}
+#seeds b{font-weight:800}#seeds.switch b{animation:goalGlow 1.6s ease-out}@keyframes goalGlow{0%,30%{color:#fff;text-shadow:0 0 10px var(--gold)}100%{color:inherit;text-shadow:none}}
 #zoneInfo{margin-top:6px;font-size:15px;color:#bfe3ff}
 #msg{position:absolute;left:0;right:0;top:34%;text-align:center;font:800 clamp(28px,6vw,42px)/1.1 'Grenze Gotisch',serif;color:#fff}
 #hint{position:absolute;left:10%;right:10%;top:46%;text-align:center;font-size:16px}
@@ -284,7 +285,7 @@ function defaultLevel(){
    {type:'birdseed',id:'seed2',x:142,z:-24,nest:'nest',zone:'zone3',grab:6.5,tags:['timer','race goal']},
    ...rocks,...edge,
    {type:'seed',id:'seed3',x:60,z:80,tags:['collectible','valley reward']},
-   {type:'statue',id:'statue',x:r1(S[0]-perp[0]*8),z:r1(S[1]-perp[1]*8),raises:'finalRamp',tags:['story beat','gathering','raises the ramp']},
+   {type:'statue',id:'statue',name:'Wren of the Leaves',need:3,x:r1(S[0]-perp[0]*8),z:r1(S[1]-perp[1]*8),raises:'finalRamp',tags:['story beat','gathering','raises the ramp']},
    {type:'gate',id:'gate1',x:at(116)[0],z:at(116)[1],w:11,rot:r1(Math.atan2(-u[0],-u[1])/D2R),tags:['holds the finale']},
    {type:'zone',id:'zone4b',x:r1(Z[0]+perp[0]*8),z:r1(Z[1]+perp[1]*8),r:4,need:4,target:'gate1',tags:['everyone together']},
   ]};
@@ -401,7 +402,7 @@ function underside(H,pos,col,R){
 }
 // ================= WORLD OBJECTS FROM LEVEL DATA
 const world=new THREE.Group();scene.add(world);
-const W={obs:[],seeds:[],zones:[],fences:[],gates:[],tree:null,statue:null,bird:null,nests:{}};
+const W={obs:[],seeds:[],zones:[],fences:[],gates:[],tree:null,statue:null,statues:[],bird:null,nests:{}};
 const byId=id=>level.objects.find(o=>o.id===id)||level.ground.find(a=>a.id===id);
 const birdGeo=new THREE.BufferGeometry();birdGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array([0,0,0.5,-1.2,0,-0.3,0,0,-0.2,0,0,0.5,0,0,-0.2,1.2,0,-0.3]),3));birdGeo.computeVertexNormals();
 const seedGeo=new THREE.OctahedronGeometry(0.7,0),seedMat=new THREE.MeshBasicMaterial({color:'#ffd27a'}),haloMat=new THREE.MeshBasicMaterial({color:'#ffd27a',transparent:true,opacity:0.18,depthWrite:false});
@@ -409,7 +410,7 @@ const crownMat=L('#7d8a76'),stoneMat=L('#8f8b98');
 function gy(x,z,fallback=0,l){const g=l===undefined?groundAt(x,z):groundL(l,x,z);return g===VOID?fallback:g} // top-most ground, or the ground of layer l
 const gyB=(x,z,y,fallback)=>{const g=groundAt(x,z,y);return g===VOID?fallback:g}; // the ground below height y
 function buildObjects(){
- world.clear();W.obs=[];W.seeds=[];W.zones=[];W.fences=[];W.gates=[];W.tree=null;W.statue=null;W.bird=null;W.nests={};
+ world.clear();W.obs=[];W.seeds=[];W.zones=[];W.fences=[];W.gates=[];W.tree=null;W.statue=null;W.statues=[];W.bird=null;W.nests={};
  const rocks=level.objects.filter(o=>o.type==='rock');
  if(rocks.length){const im=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),L('#8a8496'),rocks.length);const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),v=new THREE.Vector3(),sc=new THREE.Vector3();
   rocks.forEach((o,i)=>{const b=gy(o.x,o.z,0,lay(o));m4.compose(v.set(o.x,b+o.r*0.3,o.z),q.setFromAxisAngle(sc.set(0.3,1,0.2).normalize(),i*1.7),sc.set(o.r,o.r*0.8,o.r));im.setMatrixAt(i,m4);W.obs.push({x:o.x,z:o.z,r:o.r*0.9,base:b-0.5,h:o.r*1.3})});world.add(im)}
@@ -430,8 +431,8 @@ function buildObjects(){
   if(o.type==='fence'){const n=Math.max(8,Math.round(o.r*TAU/1.6)),im=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.15,0.2,2.4,5).translate(0,1.2,0),L('#7a5a3a'),n);const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),v=new THREE.Vector3(),sc=new THREE.Vector3(1,1,1);
    for(let i=0;i<n;i++){const a=i/n*TAU,x=o.x+Math.cos(a)*o.r,z=o.z+Math.sin(a)*o.r;m4.compose(v.set(x,gy(x,z,b,lay(o)),z),q,sc);im.setMatrixAt(i,m4)}world.add(im);W.fences.push({o,mesh:im,down:false,y:0})}
   if(o.type==='gate'){const g=new THREE.Group(),r=o.rot*D2R,wood=L('#6b5a8a');const bar=new THREE.Mesh(new THREE.BoxGeometry(o.w,0.5,0.5),L('#c9a5ff'));bar.position.y=2.4;g.add(bar);[-1,1].forEach(sd=>{const p=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.35,3.4,6).translate(0,1.7,0),wood);p.position.x=sd*o.w/2;g.add(p)});g.position.set(o.x,b,o.z);g.rotation.y=r;world.add(g);W.gates.push({o,bar,open:false})}
-  if(o.type==='statue'){const g=new THREE.Group();const add=(geo,y,rx=0)=>{const m=new THREE.Mesh(geo,stoneMat);m.position.y=y;m.rotation.x=rx;g.add(m)};add(new THREE.CylinderGeometry(1.6,1.9,1,8),0.5);add(new THREE.ConeGeometry(1.1,2.6,7),2.3);add(new THREE.SphereGeometry(0.6,7,5),4);add(new THREE.CylinderGeometry(1.1,1.1,0.12,9),4.45);add(new THREE.ConeGeometry(0.6,1.5,7),5.2,-0.25);
-   g.position.set(o.x,b,o.z);world.add(g);W.obs.push({x:o.x,z:o.z,r:1.8,base:b,h:6});W.statue={o,g,awake:false}}
+  if(o.type==='statue'){const g=new THREE.Group(),mat=L('#8f8b98');const add=(geo,y,rx=0)=>{const m=new THREE.Mesh(geo,mat);m.position.y=y;m.rotation.x=rx;g.add(m)};add(new THREE.CylinderGeometry(1.6,1.9,1,8),0.5);add(new THREE.ConeGeometry(1.1,2.6,7),2.3);add(new THREE.SphereGeometry(0.6,7,5),4);add(new THREE.CylinderGeometry(1.1,1.1,0.12,9),4.45);add(new THREE.ConeGeometry(0.6,1.5,7),5.2,-0.25);
+   g.position.set(o.x,b,o.z);world.add(g);W.obs.push({x:o.x,z:o.z,r:1.8,base:b,h:6});const st={o,g,mat,awake:false};W.statues.push(st);if(!W.statue)W.statue=st}
  }
  const bs=W.seeds.find(s=>s.o.type==='birdseed');
  if(bs){const nest=W.nests[bs.o.nest];if(nest){const m=new THREE.Mesh(birdGeo,new THREE.MeshBasicMaterial({color:'#15111b',side:THREE.DoubleSide}));m.scale.setScalar(1.8);world.add(m);W.bird={s:bs,nest,m,state:'nest',t:0,pos:nest.top.clone().add(new THREE.Vector3(0,0.8,0)),from:new THREE.Vector3(),drop:bs.home.clone(),zone:bs.o.zone,grab:bs.o.grab||6.5,runner:false}}}
@@ -537,15 +538,21 @@ function physics(dt,inp){
 }
 
 // ================= STORY, QUESTS (in a shared world the host runs these for everyone)
-const prog={seeds:new Set(),statue:false,revived:false,ended:false,last:null,released:new Set(),opened:new Set()};
+const prog={spent:0,woke:new Set(),seeds:new Set(),statue:false,revived:false,ended:false,last:null,released:new Set(),opened:new Set()};
 let testPlay=false;
-const progJSON=()=>({raised:[...raised],seeds:[...prog.seeds],statue:prog.statue,revived:prog.revived,ended:prog.ended,last:prog.last,released:[...prog.released],opened:[...prog.opened]});
-function loadProg(sv){prog.raisedIds=sv&&sv.raised||[];prog.seeds=new Set(sv?sv.seeds||[]:[]);prog.statue=!!(sv&&sv.statue);prog.revived=!!(sv&&sv.revived);prog.ended=!!(sv&&sv.ended);prog.last=sv?sv.last||null:null;prog.released=new Set(sv?sv.released||[]:[]);prog.opened=new Set(sv?sv.opened||[]:[])}
+const progJSON=()=>({raised:[...raised],seeds:[...prog.seeds],woke:[...prog.woke],spent:prog.spent,statue:prog.statue,revived:prog.revived,ended:prog.ended,last:prog.last,released:[...prog.released],opened:[...prog.opened]});
+function loadProg(sv){prog.raisedIds=sv&&sv.raised||[];prog.seeds=new Set(sv?sv.seeds||[]:[]);prog.statue=!!(sv&&sv.statue);prog.revived=!!(sv&&sv.revived);prog.ended=!!(sv&&sv.ended);prog.last=sv?sv.last||null:null;prog.released=new Set(sv?sv.released||[]:[]);prog.opened=new Set(sv?sv.opened||[]:[]);
+ prog.woke=new Set(sv&&sv.woke||[]);if(sv&&sv.statue&&!sv.woke){const st=level.objects.find(o=>o.type==='statue');if(st){prog.woke.add(st.id);prog.last=st.id}}prog.statue=prog.woke.size>0;
+ prog.spent=sv&&sv.spent!=null?sv.spent:level.objects.filter(o=>o.type==='statue'&&prog.woke.has(o.id)).reduce((t,o)=>t+(o.need??level.objects.filter(x=>x.type==='seed'||x.type==='birdseed').length),0)} // older saves: one statue, no spending yet
 function persist(){if(NET.role==='host'){scheduleCloudSave();return}if(NET.role==='client'||testPlay)return;store.set('save',progJSON())}
 const totalSeeds=()=>W.seeds.length;
+// stone witches: each wakes when enough unspent seeds are collected (statue.need, default all) and every player gathers around her; waking spends them
+const avail=()=>Math.max(0,prog.seeds.size-prog.spent);
+const stName=st=>st.o.name||'the stone witch',stNeed=st=>Math.min(totalSeeds(),st.o.need??totalSeeds()),isAwake=st=>prog.woke.has(st.o.id);
+function goalStatue(){let best=null,bd=1e18;for(const st of W.statues){if(isAwake(st))continue;const d=(st.o.x-me.x)**2+(st.o.z-me.z)**2;if(d<bd){bd=d;best=st}}return best} // nearest sleeping one
 function life(){return prog.revived?1:0.12+(totalSeeds()?prog.seeds.size/totalSeeds()*0.45:0)+(prog.statue?0.2:0)}
 function applyLife(){const l=life();canvas.style.filter=`grayscale(${(1-l)*0.9}) brightness(${0.85+l*0.15})`;scene.background.copy(skyDead).lerp(skyAlive,l);scene.fog.color.copy(scene.background);scene.fog.far=prog.revived?900:260;
- audio.setLevel(prog.revived?3:prog.statue?2:prog.seeds.size>=1?1:0);crownMat.color.set(prog.revived?'#3f9e55':'#7d8a76');stoneMat.color.set(prog.statue?'#b9a7d6':'#8f8b98')}
+ audio.setLevel(prog.revived?3:prog.statue?2:prog.seeds.size>=1?1:0);crownMat.color.set(prog.revived?'#3f9e55':'#7d8a76');for(const st of W.statues)st.mat.color.set(isAwake(st)?'#b9a7d6':'#8f8b98')}
 const dlg={active:false,queue:[],done:null};
 function say(lines,done){dlg.queue=lines.slice();dlg.done=done||null;dlg.active=true;$('dlg').classList.remove('hidden');advanceDialogue(true)}
 function advanceDialogue(first){if(!first&&!dlg.active)return;const l=dlg.queue.shift();if(!l){dlg.active=false;$('dlg').classList.add('hidden');const d=dlg.done;dlg.done=null;d&&d();return}$('dlgWho').textContent=l[0];$('dlgTxt').textContent=l[1]}
@@ -563,30 +570,36 @@ const hintsShown=new Set();
 function objective(){
  const n=totalSeeds();
  if(prog.revived)return'The grove breathes again. Fly where you like.';
+ const st=goalStatue();if(st){const k=stNeed(st);if(avail()<k)return`Find wind seeds to wake ${stName(st)} (${avail()}/${k}).`;return`Everyone gather at ${stName(st)} to wake her.`}
  if(prog.seeds.size<n)return`Find the wind seeds (${prog.seeds.size}/${n}).`;
- if(!prog.statue)return'Bring the seeds to the stone witch across the valley. Everyone must be there.';
  if(W.gates.some(g=>!g.open))return'All four witches into the ring by the new ramp.';
  return'Race down the new ramp and fly up to the Storyteller\'s crown.';
 }
-function renderHud(){$('obj').textContent=objective();const s=$('seeds');s.replaceChildren();if(prog.statue)return;for(const sd of W.seeds){const i=document.createElement('i');if(sd.got)i.className='got';s.append(i)}s.append(document.createTextNode(`Wind seeds ${prog.seeds.size}/${totalSeeds()}`))}
+let hudGoal;
+function renderHud(){$('obj').textContent=objective();const s=$('seeds');s.replaceChildren();const st=goalStatue(),id=st?st.o.id:null;
+ if(id!==hudGoal){if(hudGoal!==undefined&&st){s.classList.remove('switch');void s.offsetWidth;s.classList.add('switch')}hudGoal=id} // a short glow when the goal witch changes
+ if(!st)return;const k=stNeed(st),got=Math.min(avail(),k);for(let j=0;j<k;j++){const i=document.createElement('i');if(j<got)i.className='got';s.append(i)}
+ const b=document.createElement('b');b.textContent=stName(st);s.append(document.createTextNode(`${got}/${k} · `),b)}
+function hudTick(){const st=goalStatue();if((st?st.o.id:null)!==hudGoal)renderHud()}
 function seedVisual(sd){sd.got=true;sd.carried=false;sd.m.visible=false;burst(sd.m.position.x,sd.m.position.y,sd.m.position.z,gold,26,6)}
 function collect(sd){if(sd.got)return;seedVisual(sd);prog.seeds.add(sd.id);prog.last=sd.id;fx('sfx','seed');fx('flash',`Wind seed ${prog.seeds.size}/${totalSeeds()}`,1400);
- persist();applyLife();renderHud();if(prog.seeds.size===totalSeeds())fx('hint','All the seeds! Everyone fly to the stone witch across the valley.',5000)}
+ persist();applyLife();renderHud();const ready=W.statues.find(st=>!isAwake(st)&&stNeed(st)===avail());if(ready)fx('hint',`Enough seeds to wake ${stName(ready)}! Everyone gather around her.`,5000)}
 function raiseGround(id){if(raised.has(id))return;raised.add(id);buildTerrain();buildObjectsKeepState();shake=0.8;audio.wake()}
 function buildObjectsKeepState(){const got=new Set(W.seeds.filter(s=>s.got).map(s=>s.id)),rel=new Set(W.seeds.filter(s=>s.released).map(s=>s.id));buildObjects();restoreWorldState(got,rel)}
-function restoreWorldState(got,rel){for(const s of W.seeds){if(got.has(s.id)||prog.seeds.has(s.id)){s.got=true;s.m.visible=false}if(rel.has(s.id)||prog.released.has(s.id))releaseSeed(s,true)}if(W.bird&&W.bird.s.got)W.bird.state='flee';if(prog.statue&&W.statue)W.statue.awake=true;for(const g of W.gates)if(prog.opened.has(g.o.id))openGate(g,true);for(const z of W.zones){const t=z.o.target;if(prog.released.has(t)||prog.opened.has(t)||raised.has(t))z.done=true}}
+function restoreWorldState(got,rel){for(const s of W.seeds){if(got.has(s.id)||prog.seeds.has(s.id)){s.got=true;s.m.visible=false}if(rel.has(s.id)||prog.released.has(s.id))releaseSeed(s,true)}if(W.bird&&W.bird.s.got)W.bird.state='flee';for(const st of W.statues)st.awake=isAwake(st);for(const g of W.gates)if(prog.opened.has(g.o.id))openGate(g,true);for(const z of W.zones){const t=z.o.target;if(prog.released.has(t)||prog.opened.has(t)||raised.has(t))z.done=true}}
 function releaseSeed(sd,quiet){if(sd.released&&!quiet)return;sd.released=true;prog.released.add(sd.id);if(sd.cage){sd.cage.visible=false}if(!quiet){burst(sd.home.x,sd.home.y,sd.home.z,gold,30,7);fx('sfx','zone');fx('hint','A wind seed is free! Look for its glow.',4500);persist()}}
 function openGate(g,quiet){if(g.open&&!quiet)return;g.open=true;prog.opened.add(g.o.id);if(!quiet){fx('sfx','zone');fx('flash','The way is open!',1500);persist()}}
 function zoneTrigger(z){const t=z.o.target;if(!t)return;const sd=W.seeds.find(s=>s.id===t);if(sd){releaseSeed(sd);z.done=true;return}const g=W.gates.find(x=>x.o.id===t);if(g){openGate(g);z.done=true;return}const a=level.ground.find(x=>x.id===t);if(a&&a.hidden){raiseGround(t);z.done=true;persist()}}
-function wakeStatue(){prog.statue=true;W.statue.awake=true;persist();burst(W.statue.o.x,gy(W.statue.o.x,W.statue.o.z,0,lay(W.statue.o))+4,W.statue.o.z,gold,40,7);applyLife();renderHud();
- if(W.statue.o.raises)raiseGround(W.statue.o.raises);
+function wakeStatue(st){prog.spent+=stNeed(st);prog.woke.add(st.o.id);prog.statue=true;prog.last=st.o.id;st.awake=true;persist();burst(st.o.x,gy(st.o.x,st.o.z,0,lay(st.o))+4,st.o.z,gold,40,7);applyLife();renderHud();
+ if(st.o.raises)raiseGround(st.o.raises);const nm=stName(st);
+ if(nm!==WREN){fx('say',[[nm,'…wind? I can feel the wind again.'],[nm,st.o.raises?'You carried my breath back to me. Feel the ground move: I made a new way for you.':'You carried my breath back to me. Thank you, little witches.']]);return}
  fx('say',[[WREN,'…wind? I can feel the wind again.'],[WREN,'I fell here when the grove went still. You carried my breath back to me.'],[WREN,'Feel the ground move: I raised a ramp for you. Stand together in the ring beside it, then race down and fly up to the Storyteller.']])}
 function revive(){prog.revived=true;persist();fx('sfx','revive');if(W.tree)burst(W.tree.crown.x,W.tree.crown.y,W.tree.crown.z,gold,80,10);applyLife();renderHud();
  fx('say',[[TREE,'Breath! I can breathe again.'],[TREE,'Look how far you can see now. Meadow downs and Whisper forest still sleep out there.']],'end')}
 const inZone=(z,x,zz)=>Math.hypot(x-z.o.x,zz-z.o.z)<z.o.r;
 // every real witch in this world: you, plus remote players (host side)
 function players(){const a=[{id:NET.myId,x:me.x,y:me.y,z:me.z,g:me.grounded}];if(NET.role==='host')for(const [id,r] of NET.remote)if(r.s)a.push({id,x:r.s[0],y:r.s[1],z:r.s[2],g:!!r.s[8]});return a}
-let gather=false,gatherT=0;
+let gather=null,gatherT=0; // the statue everyone is gathering at
 function animateWorld(dt,now){
  for(const sd of W.seeds){if(sd.got||!sd.released||sd.carried)continue;sd.m.rotation.y+=dt*2;sd.m.position.y=sd.home.y+Math.sin(now/400+sd.home.x)*0.25}
  for(const z of W.zones){z.pips.forEach((p,i)=>p.material.color.set(z.done?'#ffd27a':i<z.count?'#8fd0ff':'#4b5a70'));z.ring.material.color.set(z.done?'#ffd27a':z.active?'#ffffff':'#8fd0ff')}
@@ -603,12 +616,14 @@ function questTick(dt,now){
   z.count=c;const was=z.active;z.active=c>=z.o.need;if(z.active&&!was&&!z.done){fx('sfx','zone');zoneTrigger(z)}}
  for(const f of W.fences){const z=W.zones.find(z=>z.o.target===f.o.id);const want=(z&&z.active)||(W.bird&&W.bird.state!=='nest');if(want!==f.down){f.down=want;if(want)fx('sfx','zone')}}
  birdTick(dt,now);
- // the statue wakes only when every player has gathered around her
- const near=p=>W.statue&&Math.hypot(p.x-W.statue.o.x,p.z-W.statue.o.z)<20;
- if(W.statue&&!prog.statue&&prog.seeds.size===totalSeeds()&&ps.every(near)&&!dlg.active){if(!gather){gather=true;gatherT=0;fx('hint','Everyone gathers around the stone witch…',3000)}}else if(gather&&!ps.every(near))gather=false;
- if(gather&&!prog.statue){gatherT+=dt;if(gatherT>2.6){gather=false;wakeStatue()}}
- if(W.statue&&!prog.statue&&prog.seeds.size===totalSeeds()&&near(me)&&!ps.every(near)&&!hintsShown.has('waitAll')){hintsShown.add('waitAll');hint('Wait for everyone: the stone witch wakes when all of you are here.',4500)}
- if(W.statue&&!prog.statue&&prog.seeds.size<totalSeeds()&&Math.hypot(me.x-W.statue.o.x,me.z-W.statue.o.z)<12&&!hintsShown.has('statueEarly')){hintsShown.add('statueEarly');say([[WREN,`(The stone is cold. ${totalSeeds()} hollows in her hands wait for something.)`]])}
+ // a stone witch wakes when enough seeds are collected and every player has gathered around her
+ const near=(p,st)=>Math.hypot(p.x-st.o.x,p.z-st.o.z)<20&&Math.abs(p.y-gy(st.o.x,st.o.z,p.y,lay(st.o)))<12;
+ if(gather&&(isAwake(gather)||!ps.every(p=>near(p,gather))))gather=null;
+ for(const st of W.statues){if(isAwake(st))continue;const k=stNeed(st),enough=avail()>=k;
+  if(enough&&!gather&&ps.every(p=>near(p,st))&&!dlg.active){gather=st;gatherT=0;fx('hint',`Everyone gathers around ${stName(st)}…`,3000)}
+  if(enough&&near(me,st)&&!ps.every(p=>near(p,st))&&!hintsShown.has('waitAll'+st.o.id)){hintsShown.add('waitAll'+st.o.id);hint(`Wait for everyone: ${stName(st)} wakes when all of you are here.`,4500)}
+  if(!enough&&Math.hypot(me.x-st.o.x,me.z-st.o.z)<12&&!hintsShown.has('early'+st.o.id)){hintsShown.add('early'+st.o.id);say([[stName(st),`(The stone is cold. ${k} hollow${k>1?'s':''} in her hands wait for something.)`]])}}
+ if(gather){gatherT+=dt;if(gatherT>2.6){const st=gather;gather=null;wakeStatue(st)}}
  if(W.tree&&prog.statue&&!prog.revived&&!dlg.active&&ps.some(p=>p.y>W.tree.crown.y-14&&Math.hypot(p.x-W.tree.crown.x,p.y-W.tree.crown.y,p.z-W.tree.crown.z)<12))revive();
 }
 
@@ -635,7 +650,7 @@ function birdTick(dt,now){
 const activeMates=()=>mates.slice(0,Math.max(0,3-NET.remote.size));
 function assignRoles(){
  const ms=activeMates();mates.forEach(m=>m.role=null);
- if(gather){ms.forEach((m,i)=>m.role={kind:'statue',i});return}
+ if(gather){ms.forEach((m,i)=>m.role={kind:'statue',i,st:gather});return}
  const free=[...ms],ps=players(),B=W.bird;
  if(B&&!B.s.got&&(B.state==='fly'||B.state==='dropped')&&!B.runner&&free.length){free.shift().role={kind:'run'}}
  for(const z of W.zones){if(z.done)continue;
@@ -650,7 +665,7 @@ function updateMates(dt,now){
  assignRoles();
  activeMates().forEach((m,i)=>{let tx,ty,tz,fast=false;const r=m.w.root.position,ro=m.role;
   if(ro&&ro.kind==='zone'){const a=ro.slot/Math.max(1,ro.of)*TAU+0.7,rr=Math.min(ro.z.o.r*0.55,2.2);tx=ro.z.o.x+Math.cos(a)*rr;tz=ro.z.o.z+Math.sin(a)*rr;ty=gy(tx,tz,0,lay(ro.z.o))+0.8}
-  else if(ro&&ro.kind==='statue'){const a=i/3*TAU+0.5;tx=W.statue.o.x+Math.cos(a)*5;tz=W.statue.o.z+Math.sin(a)*5;ty=gy(tx,tz,0,lay(W.statue.o))+1.5}
+  else if(ro&&ro.kind==='statue'){const so=ro.st.o,a=i/3*TAU+0.5;tx=so.x+Math.cos(a)*5;tz=so.z+Math.sin(a)*5;ty=gy(tx,tz,0,lay(so))+1.5}
   else if(ro&&ro.kind==='bonk'){const n=W.bird.nest.o;tx=n.x+2.2;tz=n.z+2.2;ty=gy(n.x,n.z,0,lay(n))+3;if(Math.hypot(r.x-tx,r.y-ty,r.z-tz)<1.5){startleBird();m.w.stars.visible=true;setTimeout(()=>m.w.stars.visible=false,900)}}
   else if(ro&&ro.kind==='run'){const B=W.bird;if(B.state==='dropped'){const D=B.drop;tx=D.x;tz=D.z;ty=D.y;fast=true;if(Math.hypot(r.x-D.x,r.z-D.z)<3&&!B.s.carried)collect(B.s)}else{const z=W.zones.find(z=>z.o.id===B.zone);tx=z?z.o.x:r.x;tz=z?z.o.z:r.z;ty=gy(tx,tz,0,z?lay(z.o):undefined)+0.8}}
   else{const fx2=Math.sin(me.yaw),fz=Math.cos(me.yaw),rx=-fz,rz=fx2,o=m.off;tx=me.x+rx*o[0]+fx2*o[2];tz=me.z+rz*o[0]+fz*o[2];ty=Math.max(me.y+o[1],gyB(tx,tz,me.y+1,me.y)+1.2)}
@@ -701,20 +716,20 @@ class Track{constructor(){this.buf=[];this.off=null;this.log=[];this.lat=[];this
 // position + facing from a track sample of player-state arrays
 function poseFrom(sm,out){if(!sm)return null;if(sm.a){const a=sm.a,c=sm.c,k=sm.k;out.x=a[0]+(c[0]-a[0])*k;out.y=a[1]+(c[1]-a[1])*k;out.z=a[2]+(c[2]-a[2])*k;out.yaw=lerpAng(a[3],c[3],k);out.s=c}else{const v=sm.v,e=sm.ex,sp=v[9]??0;out.x=v[0]+Math.sin(v[3])*sp*e;out.y=v[1]+(v[5]??0)*e;out.z=v[2]+Math.cos(v[3])*sp*e;out.yaw=v[3];out.s=v}return out}
 const pose={x:0,y:0,z:0,yaw:0,s:null};
-function snapshot(){const B=W.bird;return{t:Math.round(performance.now()),got:[...prog.seeds],rel:[...prog.released],open:[...prog.opened],raised:[...raised],statue:prog.statue,revived:prog.revived,last:prog.last,
+function snapshot(){const B=W.bird;return{t:Math.round(performance.now()),got:[...prog.seeds],rel:[...prog.released],open:[...prog.opened],raised:[...raised],woke:[...prog.woke],spent:prog.spent,statue:prog.statue,revived:prog.revived,last:prog.last,
  z:W.zones.map(z=>[z.count,z.active?1:0,z.done?1:0]),f:W.fences.map(f=>f.down?1:0),
  b:B?[B.state,r2(B.pos.x),r2(B.pos.y),r2(B.pos.z),r2(B.s.m.position.x),r2(B.s.m.position.y),r2(B.s.m.position.z),B.s.carried?1:0]:null,
  ai:activeMates().map(m=>{const p=m.w.root.position;return[r2(p.x),r2(p.y),r2(p.z),r2(m.yaw)]})}}
 function applySnapshot(q){
- if(!q)return;if(q.t&&q.t<=NET.lastQt)return;NET.lastQt=q.t||NET.lastQt;const before=[prog.seeds.size,prog.statue,prog.revived].join();
+ if(!q)return;if(q.t&&q.t<=NET.lastQt)return;NET.lastQt=q.t||NET.lastQt;const before=[prog.seeds.size,prog.woke.size,prog.spent,prog.revived].join();
  for(const id of q.raised||[])if(!raised.has(id))raiseGround(id);
- prog.seeds=new Set(q.got);prog.released=new Set(q.rel);prog.opened=new Set(q.open);prog.statue=!!q.statue;prog.revived=!!q.revived;prog.last=q.last;
+ prog.seeds=new Set(q.got);prog.released=new Set(q.rel);prog.opened=new Set(q.open);prog.woke=new Set(q.woke||[]);prog.spent=q.spent||0;prog.statue=prog.woke.size>0;prog.revived=!!q.revived;prog.last=q.last;
  for(const s of W.seeds){if(prog.seeds.has(s.id)&&!s.got){seedVisual(s);audio.seed()}if(prog.released.has(s.id)&&!s.released)releaseSeed(s,true)}
  for(const g of W.gates)if(prog.opened.has(g.o.id)&&!g.open)openGate(g,true);
- W.zones.forEach((z,i)=>{const v=(q.z||[])[i];if(v){z.count=v[0];z.active=!!v[1];z.done=!!v[2]}});W.fences.forEach((f,i)=>f.down=!!(q.f||[])[i]);if(W.statue)W.statue.awake=prog.statue;
+ W.zones.forEach((z,i)=>{const v=(q.z||[])[i];if(v){z.count=v[0];z.active=!!v[1];z.done=!!v[2]}});W.fences.forEach((f,i)=>f.down=!!(q.f||[])[i]);for(const st of W.statues)st.awake=isAwake(st);
  const B=W.bird,tnow=performance.now();if(B){if(q.b){B.state=q.b[0];(NET.birdTr||(NET.birdTr=new Track())).push(q.t,[q.b[1],q.b[2],q.b[3]],tnow);B.m.visible=true;B.s.carried=!!q.b[7];if(!B.s.got)B.s.m.position.set(q.b[4],q.b[5],q.b[6])}else B.m.visible=false}
  NET.ai=q.ai||[];NET.aiTr=NET.aiTr||[];NET.ai.forEach((a,i)=>{(NET.aiTr[i]||(NET.aiTr[i]=new Track())).push(q.t,a,tnow)});
- if([prog.seeds.size,prog.statue,prog.revived].join()!==before){applyLife();renderHud()}
+ if([prog.seeds.size,prog.woke.size,prog.spent,prog.revived].join()!==before){applyLife();renderHud()}
 }
 // remote witches
 function remoteWitch(id){const r=NET.remote.get(id);if(!r.w){r.w=makeWitch(COLORS[id%4]);r.yaw=0;r.init=false}return r.w}
@@ -798,20 +813,20 @@ function setMenuBusy(b){for(const id of ['openWorldBtn','createWorldBtn','newBtn
 
 // ================= GAME FLOW
 let mode='menu';
-function spawnPoint(){if(playFrom)return playFrom;if(prog.revived||prog.statue){const s=W.statue&&W.statue.o;if(s)return{x:s.x-6,z:s.z,yaw:-90,layer:lay(s)}}if(prog.last){const o=level.objects.find(o=>o.id===prog.last);if(o){const g=gy(o.x,o.z,VOID,lay(o));if(g!==VOID)return{x:o.x,z:o.z+(o.type==='birdseed'?-6:0),yaw:level.spawn.yaw,layer:lay(o)}}}return level.spawn}
+function spawnPoint(){if(playFrom)return playFrom;if(prog.last){const o=level.objects.find(o=>o.id===prog.last);if(o&&o.type==='statue')return{x:o.x-6,z:o.z,yaw:-90,layer:lay(o)};if(o){const g=gy(o.x,o.z,VOID,lay(o));if(g!==VOID)return{x:o.x,z:o.z+(o.type==='birdseed'?-6:0),yaw:level.spawn.yaw,layer:lay(o)}}}return level.spawn}
 function respawn(msg){const s=spawnPoint();Object.assign(me,{x:s.x,z:s.z,yaw:(s.yaw||0)*D2R,speed:0,vy:0,grounded:true,lastRise:0,steerS:0,stun:0,hitCd:0,spin:0});let g=groundL(lay(s),s.x,s.z);if(g===VOID)g=groundAt(s.x,s.z);me.y=(g===VOID?20:g)+P.HOVER;camPos.set(me.x-Math.sin(me.yaw)*6,me.y+2.5,me.z-Math.cos(me.yaw)*6);burst(me.x,me.y+1,me.z,gold,20);if(msg)hint(msg,3500)}
 let playFrom=null;
 function startGame(kind,from){
  audio.init();enableMotion();if(isTouch&&kind!=='edit')try{const el=document.documentElement,p=el.requestFullscreen&&el.requestFullscreen({navigationUI:'hide'});p&&p.then&&p.then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})).catch(()=>{})}catch{}
  if(kind!=='world')loadProg(kind==='continue'?store.get('save',null):null);
  testPlay=kind==='edit';if(kind==='new')store.set('save',null);
- raised.clear();for(const id of prog.raisedIds||[])raised.add(id);for(const a of level.ground)if(a.hidden&&prog.statue&&level.objects.some(o=>o.type==='statue'&&o.raises===a.id))raised.add(a.id);
+ raised.clear();for(const id of prog.raisedIds||[])raised.add(id);for(const a of level.ground)if(a.hidden&&level.objects.some(o=>o.type==='statue'&&o.raises===a.id&&prog.woke.has(o.id)))raised.add(a.id);
  buildTerrain();buildObjects();
  for(const s of W.seeds){if(prog.seeds.has(s.id)){s.got=true;s.m.visible=false}if(prog.released.has(s.id))releaseSeed(s,true)}
- if(W.bird&&W.bird.s.got)W.bird.state='flee';if(W.statue&&prog.statue)W.statue.awake=true;for(const g of W.gates)if(prog.opened.has(g.o.id))openGate(g,true);for(const z of W.zones){const t=z.o.target;if(prog.released.has(t)||prog.opened.has(t))z.done=true}
+ if(W.bird&&W.bird.s.got)W.bird.state='flee';for(const st of W.statues)st.awake=isAwake(st);for(const g of W.gates)if(prog.opened.has(g.o.id))openGate(g,true);for(const z of W.zones){const t=z.o.target;if(prog.released.has(t)||prog.opened.has(t))z.done=true}
  playFrom=from||null;respawn();playFrom=null;
  mine.root.visible=true;mates.forEach((m,i)=>{m.w.root.visible=true;m.w.root.position.set(me.x+(i-1)*3,me.y+1,me.z+4)});setMenuBusy(false);netStatus('');netInfo();
- gather=false;hintsShown.clear();applyLife();renderHud();
+ gather=null;hudGoal=undefined;hintsShown.clear();applyLife();renderHud();
  for(const s of ['menu','endScreen','editor'])$(s).classList.add('hidden');ed.on=false;$('hud').classList.remove('hidden');$('recenter').classList.toggle('hidden',!(isTouch&&tilt.ok));
  mode='play';recenter();
  if(kind==='new')say([['','Stillness. No leaf moves. Fog hides everything beyond the grove.'],['','In the roots of an old tree, light gathers: four sparks, slowly taking shape.'],[TREE,'Wake, little ones. I am the Storyteller. The wind has stopped and my grove is turning to stone.'],[TREE,'One of those who tried before you stands across the valley. Her breath is scattered through my grove as wind seeds.'],[TREE,'The glowing rings answer when enough of you stand in them. Find the seeds and bring them to her.']],()=>hint(isTouch?'Tilt or drag to steer. Tip the top away to move forward.':'A/D steer · W forward · S pull up',6000));
@@ -851,7 +866,7 @@ const TYPES={
  rock:{g:'objects',label:'Rock',make:(x,z)=>({type:'rock',x,z,r:1.5,tags:['obstacle']})},
  nest:{g:'objects',label:'Nest tree',make:(x,z)=>({type:'nest',x,z,tags:['bird home','bonk target']})},
  tree:{g:'objects',label:'Tree',make:(x,z)=>({type:'tree',x,z,tags:['narrator']})},
- statue:{g:'objects',label:'Statue',make:(x,z)=>({type:'statue',x,z,raises:'',tags:['story beat']})},
+ statue:{g:'objects',label:'Statue',make:(x,z)=>({type:'statue',x,z,name:'',need:1,raises:'',tags:['story beat']})},
  seed:{g:'quest',label:'Seed',make:(x,z)=>({type:'seed',x,z,tags:['collectible']})},
  birdseed:{g:'quest',label:'Bird seed',make:(x,z)=>({type:'birdseed',x,z,nest:'',zone:'',grab:6.5,tags:['timer']})},
  zone:{g:'quest',label:'Zone',make:(x,z)=>({type:'zone',x,z,r:4,need:2,target:'',tags:[]})},
@@ -948,7 +963,7 @@ function edDraw(){
  ex.strokeStyle='rgba(255,255,255,.5)';ex.lineWidth=1;ex.beginPath();ex.moveTo(W2/2-8,H2/2);ex.lineTo(W2/2+8,H2/2);ex.moveTo(W2/2,H2/2-8);ex.lineTo(W2/2,H2/2+8);ex.stroke();
 }
 function edInfo(){$('edInfo').textContent=ed.tool?`Tap the map to place on ${layerName(ed.layer)}: ${TYPES[ed.tool].label}`:`${layerName(ed.layer)} · ${ed.boxMode?'Select: tap things or drag a box to pick several · ':''}drag to move things or pan · pinch or scroll to zoom · centre ${Math.round(ed.view.x)}, ${Math.round(ed.view.z)} · ${level.ground.length} areas, ${level.objects.length} objects`}
-function edWarn(){const w=[];const ids=new Set([...level.ground,...level.objects].map(o=>o.id).filter(Boolean));let untagged=0;for(const o of [...level.ground,...level.objects])if(!(o.tags||[]).length)untagged++;if(untagged)w.push(`${untagged} element${untagged>1?'s':''} without a purpose`);for(const o of level.objects){if(o.type==='zone'&&o.target&&!ids.has(o.target))w.push(`zone ${o.id||''} targets missing "${o.target}"`);if(o.type==='birdseed'&&(!ids.has(o.nest)||!ids.has(o.zone)))w.push(`bird seed ${o.id||''} needs a nest and a zone`);if(o.type==='statue'&&o.raises&&!ids.has(o.raises))w.push(`statue raises missing "${o.raises}"`)}$('edWarn').textContent=w.join(' · ')}
+function edWarn(){const w=[];const ids=new Set([...level.ground,...level.objects].map(o=>o.id).filter(Boolean));let untagged=0;for(const o of [...level.ground,...level.objects])if(!(o.tags||[]).length)untagged++;if(untagged)w.push(`${untagged} element${untagged>1?'s':''} without a purpose`);for(const o of level.objects){if(o.type==='zone'&&o.target&&!ids.has(o.target))w.push(`zone ${o.id||''} targets missing "${o.target}"`);if(o.type==='birdseed'&&(!ids.has(o.nest)||!ids.has(o.zone)))w.push(`bird seed ${o.id||''} needs a nest and a zone`);if(o.type==='statue'&&o.raises&&!ids.has(o.raises))w.push(`statue raises missing "${o.raises}"`);}{const nSeeds=level.objects.filter(x=>x.type==='seed'||x.type==='birdseed').length,sts=level.objects.filter(x=>x.type==='statue'),need=sts.reduce((t,o)=>t+(o.need??nSeeds),0);if(sts.length&&need>nSeeds)w.push(`the stone witches need ${need} seeds together, the level has ${nSeeds}: players can get stuck`)}$('edWarn').textContent=w.join(' · ')}
 // hit testing
 function hitObj(sx,sy){for(let i=level.objects.length-1;i>=0;i--){const o=level.objects[i];if(lay(o)!==ed.layer)continue;const [x,y]=toS(o.x,o.z),rad=Math.max(12,(o.r||0)*ed.view.s*(o.type==='zone'||o.type==='fence'?0.6:1));if(Math.hypot(sx-x,sy-y)<rad)return i}return -1}
 function hitGround(wx,wz){for(let i=level.ground.length-1;i>=0;i--)if(lay(level.ground[i])===ed.layer&&areaHit(level.ground[i],wx,wz))return i;return -1}
@@ -993,7 +1008,7 @@ ec.addEventListener('wheel',e=>{e.preventDefault();const [wx,wz]=toW(e.offsetX,e
 addEventListener('keydown',e=>{if(!ed.on||['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return;if((e.key==='Delete'||e.key==='Backspace')&&ed.sel)delSel();if((e.ctrlKey||e.metaKey)&&e.key==='z'){const s=ed.undo.pop();if(s){level=JSON.parse(s);ed.sel=null;renderProps();changed()}}});
 function delSel(){if(!ed.sel||ed.sel.k==='s'||ed.sel.k==='l')return;pushUndo();if(ed.sel.k==='m'){for(const k of ['g','o']){const arr=k==='g'?level.ground:level.objects;ed.multi.filter(r=>r.k===k).map(r=>r.i).sort((a,b)=>b-a).forEach(i=>arr.splice(i,1))}ed.sel=null;renderProps();changed();return}if(ed.sel.k==='g')level.ground.splice(ed.sel.i,1);else level.objects.splice(ed.sel.i,1);ed.sel=null;renderProps();changed()}
 // properties sheet
-const FIELDS={hill:['x','z','r','h','h0','soft'],ridge:['w','side','h0'],circle:['x','z','r','h'],rect:['x','z','w','l','rot','h0','h1'],path:['w'],rock:['x','z','r'],seed:['x','z'],zone:['x','z','r','need'],fence:['x','z','r'],gate:['x','z','w','rot'],nest:['x','z'],birdseed:['x','z','grab'],statue:['x','z'],tree:['x','z']};
+const FIELDS={hill:['x','z','r','h','h0','soft'],ridge:['w','side','h0'],circle:['x','z','r','h'],rect:['x','z','w','l','rot','h0','h1'],path:['w'],rock:['x','z','r'],seed:['x','z'],zone:['x','z','r','need'],fence:['x','z','r'],gate:['x','z','w','rot'],nest:['x','z'],birdseed:['x','z','grab'],statue:['x','z','need'],tree:['x','z']};
 const REFS={zone:[['target','Triggers']],birdseed:[['nest','Nest'],['zone','Start zone']],statue:[['raises','Raises']]};
 const NAMES={soft:'softness 0–1',side:'side slope',x:'x',z:'z',r:'radius',h:'height',w:'width',l:'length',rot:'direction°',h0:'start h',h1:'end h',need:'witches',grab:'bird returns (s)'};
 function renderProps(){
@@ -1021,7 +1036,7 @@ function renderProps(){
  const sel=(key,label)=>{const l=document.createElement('label');l.textContent=label;const s=document.createElement('select');const ids=[...level.ground,...level.objects].map(o=>o.id).filter(Boolean);for(const id of ['',...ids]){const o=document.createElement('option');o.value=id;o.textContent=id||'—';s.append(o)}s.value=it[key]||'';s.onchange=()=>{pushUndo();it[key]=s.value;changed()};l.append(s);row.append(l)};
  const onLayer=()=>{const v=clamp(Math.round(it.layer||0),0,9);if(v)it.layer=v;else delete it.layer;ed.layer=v;buildBar();edInfo()};
  if(kind==='spawn'){num('x','x');num('z','z');num('yaw','facing°');num('layer','layer',it,onLayer)}
- else{txt('id','id');const sh=SHAPERS.includes(it.shape);for(const f of FIELDS[kind]||[])num(f,sh&&f==='h0'?'foot height':sh&&f==='h'?(kind==='hill'&&it.h<(it.h0??0)?'bottom height':'top height'):NAMES[f]);
+ else{txt('id','id');const sh=SHAPERS.includes(it.shape);if(kind==='statue')txt('name','name');for(const f of FIELDS[kind]||[])num(f,kind==='statue'&&f==='need'?'seeds needed':sh&&f==='h0'?'foot height':sh&&f==='h'?(kind==='hill'&&it.h<(it.h0??0)?'bottom height':'top height'):NAMES[f]);
   if(sh){const pick=(key,label,opts)=>{const l=document.createElement('label');l.textContent=label;const s2=document.createElement('select');s2.style.width='auto';for(const [v,t2] of opts){const o=document.createElement('option');o.value=v;o.textContent=t2;s2.append(o)}s2.value=it[key]||opts[0][0];s2.onchange=()=>{pushUndo();it[key]=s2.value;changed()};l.append(s2);row.append(l)};
    pick('mode','shapes the ground by',[['blend','blending into it'],['raise','raising it to at least'],['lower','lowering it to at most'],['add','adding on top']]);pick('rough','surface',[['keep','keep what is under'],['smooth','smooth'],['rough','rough']])}num('layer','layer',it,onLayer);for(const [k,lbl] of REFS[kind]||[])sel(k,lbl);if(ed.sel.k==='g'){if(!SHAPERS.includes(it.shape))chk('rough',' rough ground');chk('hidden',' hidden until raised')}if(kind==='seed')chk('hidden',' locked until a zone frees it');txt('tags','purposes','wide');if(it.grp){const d=document.createElement('div');d.className='muted';d.style.width='100%';d.textContent=`Part of group ${it.grp}. You are editing just this one.`;row.append(d)}}
  if(kind==='path'||kind==='ridge'){const box=document.createElement('div');box.className='pts';it.pts.forEach((pt,j)=>{const r=document.createElement('div');r.className='pt'+(j===ed.selPt?' sel':'');const b=document.createElement('b');b.textContent=`Point ${j+1}`;r.append(b);[['x',0],['z',1],['height',2]].forEach(([lab,k])=>{const l=document.createElement('label');l.textContent=lab;const i=document.createElement('input');i.type='number';i.step='any';i.value=pt[k];let armed=false;i.onfocus=()=>{armed=false};i.oninput=()=>{const v=parseFloat(i.value);if(!Number.isFinite(v)||pt[k]===v)return;if(!armed){pushUndo();armed=true}pt[k]=v;changed()};i.onchange=i.oninput;l.append(i);r.append(l)});
@@ -1047,7 +1062,7 @@ function frame(now){
  if(mode==='play'||mode==='end'){
   if(dlg.active){const k=Math.exp(-dt*5);me.speed*=k;me.vy*=k;me.steerS*=k;me.x+=Math.sin(me.yaw)*me.speed*dt;me.z+=Math.cos(me.yaw)*me.speed*dt;const g=groundAt(me.x,me.z,me.y);if(g!==VOID)me.y=Math.max(me.y+me.vy*dt,g+P.HOVER)}else physics(dt,readInput());
   if(me.y<-30&&groundAt(me.x,me.z,me.y)===VOID||me.y<-80)respawn('The void caught you. Back to your last wind seed.');
-  if(NET.role==='client')clientTick();else questTick(dt,now);animateWorld(dt,now);updateMates(dt,now);updateRemotes(dt,now);if(NET.role!=='solo')netTick(dt);chaseCam(dt);
+  if(NET.role==='client')clientTick();else questTick(dt,now);animateWorld(dt,now);updateMates(dt,now);updateRemotes(dt,now);if(NET.role!=='solo')netTick(dt);chaseCam(dt);hudTick();
   mine.root.position.set(me.x,me.y,me.z);mine.root.rotation.y=me.yaw+me.spin;mine.tilt.rotation.z=me.steerS*0.55;mine.tilt.rotation.x=-me.vy/35;mine.tilt.position.y=me.grounded?Math.sin(elapsed*3)*0.06:0;mine.stars.visible=me.stun>0;mine.stars.rotation.y+=dt*8;
   const sp=Math.abs(me.speed);$('spdFill').style.width=(sp/P.VMAX*100).toFixed(1)+'%';$('spdFill').className=sp>=P.LIFT?'lift':'';$('spdLbl').textContent=me.grounded?(sp>=P.TAKEOFF?'Speed · pull up to take off':'Speed'):(sp<P.LIFT?'Too slow: sinking':'Speed · climbing allowed');
   audio.wind(sp);if(me.speed>18&&me.grounded&&Math.random()<0.5)emit(me.x-Math.sin(me.yaw)*1.8,me.y-0.4,me.z-Math.cos(me.yaw)*1.8,0,1,0,0.5,leaf);

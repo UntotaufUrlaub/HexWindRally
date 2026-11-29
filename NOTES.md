@@ -40,7 +40,7 @@ Layout: a circular hub (h 20) with the tree in the centre; events branch out fro
 | 2 tense | **Obstacle course** (east) | A three-witch zone at the start lowers the fence around the **nest tree**. The fourth witch bonks the tree; the bird flies off and drops seed 2 in the **finish meadow** (uphill, rough = braking). Leaving the start before the drop scares the bird home; anyone waiting at the finish makes it refuse to drop. The bird takes the seed back after 6.5 s. |
 | 3 calm | **Valley** (pit at the rim, south-east) | Seed 3 on the floor; a spiral **ridge** along the wall leads back up. |
 | 4 tense | Valley jump | Only a full-speed take-off from the hub lands on the **outcrop hill** beyond; a slow jump hits the hill's foot and drops into the valley. |
-| 5 calm | Statue on the hill | With all seeds and **all players** gathered, Wren wakes and raises the hidden **final ramp** (terrain reward). |
+| 5 calm | Statue on the hill | With 3 seeds (`need`) and **all players** gathered, Wren wakes and raises the hidden **final ramp** (terrain reward). |
 | 6 tense | Ramp foot | A four-witch zone opens the gate; everyone races down the hill and the ramp and flies up to the tree's crown. |
 | 7 calm | Crown | The tree revives, the fog lifts, chapter end. |
 
@@ -57,7 +57,7 @@ One `<script type="module">`, organised in marked sections (`// ================
 | GROUND | Terrain is sampled per **layer** onto 2 m grids (`sampleGround` → `G.L`, one `{l,H,RG,B}` per layer); `VOID` = no ground. `groundAt(x,z,y)` = the ground something at height y stands on (highest layer whose rock bottom is not above y; without y: top-most). `groundL/underL(l,x,z)` = top / rock bottom of one layer, `isRough(x,z,l)`. `buildTerrain()` makes the flat-shaded mesh and `buildUnderside()` the rock. |
 | WORLD OBJECTS | `buildObjects()` creates meshes, colliders (`W.obs`), seeds, zones, fences, gates, statue, tree, bird from `level.objects`. `buildObjectsKeepState()` rebuilds after edits/terrain changes without losing progress. |
 | FLIGHT MODEL | `physics(dt, input)`; constants in `P` (see below). |
-| STORY, QUESTS | `prog` (progress), `questTick` (host/solo only), `fx()` = effect shown locally and broadcast to everyone, `collect`, `releaseSeed`, `openGate`, `raiseGround`, `wakeStatue`, `revive`. `players()` lists every real witch. |
+| STORY, QUESTS | `prog` (progress; `prog.woke` = ids of woken statues, `prog.statue` = any woken), `questTick` (host/solo only), `fx()` = effect shown locally and broadcast to everyone, `collect`, `releaseSeed`, `openGate`, `raiseGround`, `wakeStatue`, `revive`. `players()` lists every real witch. |
 | SEED BIRD | Bird state machine: `nest → fly → dropped → swoop → home`, plus `scared`, `decline`, `flee`. |
 | COMPANIONS | Computer witches (`mates`); `activeMates()` = 3 minus remote players. `assignRoles()` fills open roles: zone slots, bonker, runner, statue gathering, else follow. They move by scripted easing (they cheat on purpose). |
 | ONLINE WORLDS | Firestore over plain REST (`cloudLoad`, `cloudSave`, `scheduleCloudSave`). Config in `const FIREBASE`. |
@@ -89,7 +89,7 @@ Ground **shapers** bend what is under them: `hill {x,z,r,h,h0,soft}` (h = top, h
 
 All areas and objects may also have `layer` and `grp` (group name).
 
-Objects: `rock {r}`, `tree` (the Storyteller; revival target), `nest` (bonk target), `statue {raises}`, `seed {hidden}` (hidden = caged until a zone frees it), `birdseed {nest, zone, grab}`, `zone {r, need, target}` (target: a seed id → free it, a gate id → open it, a hidden ground id → raise it, a fence id → lowered while the zone holds), `fence {r}`, `gate {w, rot}`. All have `x, z, id, tags`.
+Objects: `rock {r}`, `tree` (the Storyteller; revival target), `nest` (bonk target), `statue {name, need, raises}` (wakes when `need` unspent seeds are collected — default all — and every player gathers within 20 m; waking **spends** the seeds (`prog.spent`), so players choose which witch to wake; the editor warns when all statues together need more seeds than the level has; several statues per level are fine; the HUD counter shows the nearest sleeping statue by name and glows when the goal switches), `seed {hidden}` (hidden = caged until a zone frees it), `birdseed {nest, zone, grab}`, `zone {r, need, target}` (target: a seed id → free it, a gate id → open it, a hidden ground id → raise it, a fence id → lowered while the zone holds), `fence {r}`, `gate {w, rot}`. All have `x, z, id, tags`.
 
 ### Multiplayer (shared worlds)
 
