@@ -347,6 +347,10 @@ function sampleGround(){
  G={X0:x0,Z0:z0,NX,NZ,NVX,H,RG};
 }
 function groundAt(x,z){const {X0,Z0,NX,NZ,NVX,H}=G;let fx=(x-X0)/CELL,fz=(z-Z0)/CELL;if(fx<0||fz<0||fx>=NX||fz>=NZ)return VOID;const ix=Math.floor(fx),iz=Math.floor(fz);fx-=ix;fz-=iz;const a=H[iz*NVX+ix],d=H[iz*NVX+ix+1],b=H[(iz+1)*NVX+ix],c=H[(iz+1)*NVX+ix+1];if(a===VOID||b===VOID||c===VOID||d===VOID)return VOID;return fx+fz<=1?a+(d-a)*fx+(b-a)*fz:c+(b-c)*(1-fx)+(d-c)*(1-fz)}
+// height of the island's rock bottom under (x,z); VOID where there is no ground
+function underAt(x,z){if(!G.B||groundAt(x,z)===VOID)return VOID;const {X0,Z0,NVX,B}=G;let fx=(x-X0)/CELL,fz=(z-Z0)/CELL;const ix=Math.floor(fx),iz=Math.floor(fz);fx-=ix;fz-=iz;const a=B[iz*NVX+ix],d=B[iz*NVX+ix+1],b=B[(iz+1)*NVX+ix],c=B[(iz+1)*NVX+ix+1];return fx+fz<=1?a+(d-a)*fx+(b-a)*fz:c+(b-c)*(1-fx)+(d-c)*(1-fz)}
+const UNDER_GAP=0.3; // a witch this far below the rock bottom flies freely under an island
+const belowIsland=(x,z,y)=>{const u=underAt(x,z);return u!==VOID&&y<u-UNDER_GAP};
 function isRough(x,z){const {X0,Z0,NX,NZ,NVX,RG}=G;const ix=clamp(Math.round((x-X0)/CELL),0,NX),iz=clamp(Math.round((z-Z0)/CELL),0,NZ);return RG[iz*NVX+ix]===1}
 const L=c=>new THREE.MeshLambertMaterial({color:c,flatShading:true});
 let terrainMesh=null;const terrainMat=new THREE.MeshLambertMaterial({vertexColors:true});
@@ -360,6 +364,31 @@ function buildTerrain(){
  for(let iz=0;iz<NZ;iz++)for(let ix=0;ix<NX;ix++){const a=iz*NVX+ix,b=a+NVX,d=a+1,c=b+1;tri(a,b,d);tri(b,c,d)}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos.slice(0,p),3));g.setAttribute('color',new THREE.BufferAttribute(col.slice(0,q),3));g.computeVertexNormals();
  if(terrainMesh){scene.remove(terrainMesh);terrainMesh.geometry.dispose()}terrainMesh=new THREE.Mesh(g,terrainMat);scene.add(terrainMesh);
+ buildUnderside();
+}
+// island undersides: brown rock below every edge of ground, thin at the rim, deeper toward the middle (look only, no collision)
+const UNDER={RIM:1.5,K:3.2,MAX:45};let underMesh=null;const underMat=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
+function buildUnderside(){
+ const {X0,Z0,NX,NZ,NVX,H}=G,N=NVX*(NZ+1),on=i=>H[i]!==VOID,D=new Float32Array(N),RH=new Float32Array(N),S=Math.SQRT2;
+ const nb8=[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
+ for(let i=0;i<N;i++){if(!on(i))continue;const ix=i%NVX,iz=Math.floor(i/NVX);let rim=false;for(const [dx,dz] of nb8){const x=ix+dx,z=iz+dz;if(x<0||z<0||x>NX||z>NZ||!on(z*NVX+x)){rim=true;break}}D[i]=rim?1:1e9;RH[i]=H[i]}
+ // distance (cells) to the island's rim and the rim height there: two-pass chamfer; the underside hangs from the rim, not from hills on top
+ const pass=(i0,i1,st,nb)=>{for(let i=i0;i!==i1;i+=st){if(!on(i))continue;const ix=i%NVX,iz=Math.floor(i/NVX);for(const [dx,dz,w] of nb){const x=ix+dx,z=iz+dz;if(x<0||z<0||x>NX||z>NZ)continue;const j=z*NVX+x;if(on(j)&&D[j]+w<D[i]){D[i]=D[j]+w;RH[i]=RH[j]}}}};
+ pass(0,N,1,[[-1,0,1],[0,-1,1],[-1,-1,S],[1,-1,S]]);pass(N-1,-1,-1,[[1,0,1],[0,1,1],[1,1,S],[-1,1,S]]);
+ let s=11;const R=()=>{s=(s*16807)%2147483647;return s/2147483647};
+ let B=new Float32Array(N);for(let i=0;i<N;i++)if(on(i)){const dm=(D[i]-1)*CELL;B[i]=Math.min(H[i],RH[i])-UNDER.RIM-Math.min(UNDER.MAX,UNDER.K*Math.sqrt(Math.max(0,dm)))}
+ for(let k=0;k<4;k++){const B2=B.slice();for(let i=0;i<N;i++){if(!on(i)||D[i]<=1)continue;let t=B[i],n=1;for(const j of [i-1,i+1,i-NVX,i+NVX])if(j>=0&&j<N&&on(j)){t+=B[j];n++}B2[i]=t/n}B=B2} // blend like the top surface
+ for(let i=0;i<N;i++)if(on(i)){if(D[i]>1)B[i]+=(R()-0.5)*0.9;B[i]=Math.min(B[i],H[i]-UNDER.RIM)}
+ G.B=B;
+ const pos=[],col=[],cTop=new THREE.Color('#7a5638'),cDeep=new THREE.Color('#3e2a22'),t=new THREE.Color(),edges=new Map();
+ const vx=i=>X0+(i%NVX)*CELL,vz=i=>Z0+Math.floor(i/NVX)*CELL;
+ const face=(P,dep)=>{t.copy(cTop).lerp(cDeep,clamp(dep/18,0,1)).multiplyScalar(0.88+R()*0.2);for(const v of P){pos.push(v[0],v[1],v[2]);col.push(t.r,t.g,t.b)}};
+ const tri=(a,b,c)=>{if(!on(a)||!on(b)||!on(c))return;face([[vx(a),B[a],vz(a)],[vx(c),B[c],vz(c)],[vx(b),B[b],vz(b)]],(H[a]+H[b]+H[c]-B[a]-B[b]-B[c])/3);
+  for(const [u,v] of [[a,b],[b,c],[c,a]]){const k=u<v?u+','+v:v+','+u;edges.set(k,edges.has(k)?null:[u,v])}};
+ for(let iz=0;iz<NZ;iz++)for(let ix=0;ix<NX;ix++){const a=iz*NVX+ix,b=a+NVX,d=a+1,c=b+1;tri(a,b,d);tri(b,c,d)}
+ for(const e of edges.values()){if(!e)continue;const [u,v]=e,dep=UNDER.RIM;face([[vx(u),H[u],vz(u)],[vx(v),H[v],vz(v)],[vx(v),B[v],vz(v)]],dep);face([[vx(u),H[u],vz(u)],[vx(v),B[v],vz(v)],[vx(u),B[u],vz(u)]],dep)} // rim wall
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(pos),3));g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(col),3));g.computeVertexNormals();
+ if(underMesh){scene.remove(underMesh);underMesh.geometry.dispose()}underMesh=new THREE.Mesh(g,underMat);scene.add(underMesh);
 }
 
 // ================= WORLD OBJECTS FROM LEVEL DATA
@@ -483,9 +512,14 @@ function physics(dt,inp){
   else{const rise=(ng-g0)/dt;me.lastRise+=(rise-me.lastRise)*Math.min(1,dt*20);me.y=ng+P.HOVER;me.vy=0}
  }
  if(!me.grounded){
-  if(ng===VOID)me.vy-=14*dt;
-  me.y+=me.vy*dt;const g=groundAt(me.x,me.z);
-  if(g!==VOID&&me.y<g+P.HOVER){if(g-me.y>2.5&&g0!==VOID&&g-g0>1.2*step+0.3){me.x=px;me.z=pz;me.y=Math.max(me.y,g0+P.HOVER);if(me.speed>12&&me.hitCd<=0)bonk(0.8);else me.speed*=0.3}else{me.y=g+P.HOVER;me.grounded=true;me.vy=0;me.lastRise=0}}
+  if(ng===VOID||belowIsland(me.x,me.z,me.y))me.vy-=14*dt;
+  const py=me.y,wasUnder=g0===VOID||belowIsland(px,pz,py);me.y+=me.vy*dt;const g=groundAt(me.x,me.z);
+  if(g!==VOID&&me.y<g+P.HOVER&&!belowIsland(me.x,me.z,me.y)){
+   if(wasUnder&&g-me.y>1){ // hit an island's rock from the side or from below: it is solid
+    if(g0===VOID||belowIsland(px,pz,me.y)){me.x=px;me.z=pz;if(me.speed>12&&me.hitCd<=0)bonk(0.8);else me.speed*=0.3}
+    else{me.y=Math.min(py,underAt(me.x,me.z)-UNDER_GAP-0.01);me.vy=Math.min(me.vy,0)}}
+   else if(g-me.y>2.5&&g0!==VOID&&g-g0>1.2*step+0.3){me.x=px;me.z=pz;me.y=Math.max(me.y,g0+P.HOVER);if(me.speed>12&&me.hitCd<=0)bonk(0.8);else me.speed*=0.3}
+   else{me.y=g+P.HOVER;me.grounded=true;me.vy=0;me.lastRise=0}}
   if(me.y>160){me.y=160;me.vy=Math.min(me.vy,0)}
  }
  if(me.hitCd<=0){const h=hitTest(me.x,me.y,me.z);if(h){const nx=h.d>1e-3?h.dx/h.d:-fx,nz=h.d>1e-3?h.dz/h.d:-fz;me.x=h.o.x+nx*(h.R+0.25);me.z=h.o.z+nz*(h.R+0.25);if(Math.abs(me.speed)>4){bonk(0.9);if(h.o.nest){if(NET.role==='client')netSend({t:'bonk'});else startleBird()}}else me.speed=0}}
@@ -960,7 +994,7 @@ function frame(now){
  if(mode==='editor'){if(NET.role==='host'){questTick(dt,now);updateMates(dt,now)}if(NET.role!=='solo')netTick(dt);return}
  if(mode==='play'||mode==='end'){
   if(dlg.active){const k=Math.exp(-dt*5);me.speed*=k;me.vy*=k;me.steerS*=k;me.x+=Math.sin(me.yaw)*me.speed*dt;me.z+=Math.cos(me.yaw)*me.speed*dt;const g=groundAt(me.x,me.z);if(g!==VOID)me.y=Math.max(me.y+me.vy*dt,g+P.HOVER)}else physics(dt,readInput());
-  if(me.y<-30&&groundAt(me.x,me.z)===VOID||me.y<-80)respawn('The void caught you. Back to your last wind seed.');
+  if(me.y<-30&&(groundAt(me.x,me.z)===VOID||belowIsland(me.x,me.z,me.y))||me.y<-80)respawn('The void caught you. Back to your last wind seed.');
   if(NET.role==='client')clientTick();else questTick(dt,now);animateWorld(dt,now);updateMates(dt,now);updateRemotes(dt,now);if(NET.role!=='solo')netTick(dt);chaseCam(dt);
   mine.root.position.set(me.x,me.y,me.z);mine.root.rotation.y=me.yaw+me.spin;mine.tilt.rotation.z=me.steerS*0.55;mine.tilt.rotation.x=-me.vy/35;mine.tilt.position.y=me.grounded?Math.sin(elapsed*3)*0.06:0;mine.stars.visible=me.stun>0;mine.stars.rotation.y+=dt*8;
   const sp=Math.abs(me.speed);$('spdFill').style.width=(sp/P.VMAX*100).toFixed(1)+'%';$('spdFill').className=sp>=P.LIFT?'lift':'';$('spdLbl').textContent=me.grounded?(sp>=P.TAKEOFF?'Speed · pull up to take off':'Speed'):(sp<P.LIFT?'Too slow: sinking':'Speed · climbing allowed');
