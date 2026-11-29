@@ -114,7 +114,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
  <div id="hint"></div>
  <div id="netStats" class="hidden"><div id="netStatsTxt"></div><button id="netCopy" class="sm">Copy log</button></div>
  <div class="bl"><span id="spdLbl">Speed</span><div class="spd"><i id="spdFill"></i><b id="liftTick"></b></div></div>
- <div class="br"><button id="recenter" class="ghost sm hidden">Recenter</button></div>
+ <div class="br"><button id="talkBtn" class="sm hidden">Listen</button><button id="recenter" class="ghost sm hidden">Recenter</button></div>
 </div>
 <div id="dlg" class="hidden" role="dialog" aria-live="polite"><div id="dlgWho"></div><div id="dlgTxt"></div><div id="dlgMore">Tap to continue</div></div>
 <div id="stick" class="hidden"><i></i></div>
@@ -276,7 +276,7 @@ function defaultLevel(){
    {id:'finalRamp',shape:'ridge',mode:'raise',w:9,side:5,h0:-10,rough:'smooth',hidden:true,pts:[[...at(118),14],[...at(100),8],[...at(86),12],[...at(78),18.5]],tags:['finale take-off','terrain reward']},
   ],
   objects:[
-   {type:'tree',id:'storyteller',x:0,z:0,tags:['narrator','story goal','revival']},
+   {type:'tree',id:'storyteller',name:'The Storyteller',needs:['statue'],story:'I am the Storyteller. The wind has stopped and my grove is turning to stone.|One of those who tried before you stands across the valley. Her breath is scattered through my grove as wind seeds.|The glowing rings answer when enough of you stand in them. Find the seeds and bring them to her.',x:0,z:0,tags:['narrator','story goal','revival']},
    {type:'zone',id:'zone4',x:-18,z:14,r:4,need:4,target:'seed1',tags:['introduce zones']},
    {type:'seed',id:'seed1',x:0,z:-143,hidden:true,tags:['collectible','take-off reward']},
    {type:'zone',id:'zone3',x:74,z:0,r:5,need:3,target:'fence1',tags:['positions the team','lowers the fence']},
@@ -402,23 +402,30 @@ function underside(H,pos,col,R){
 }
 // ================= WORLD OBJECTS FROM LEVEL DATA
 const world=new THREE.Group();scene.add(world);
-const W={obs:[],seeds:[],zones:[],fences:[],gates:[],tree:null,statue:null,statues:[],bird:null,nests:{}};
+const W={obs:[],seeds:[],zones:[],fences:[],gates:[],tree:null,trees:[],statue:null,statues:[],bird:null,nests:{}};
 const byId=id=>level.objects.find(o=>o.id===id)||level.ground.find(a=>a.id===id);
 const birdGeo=new THREE.BufferGeometry();birdGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array([0,0,0.5,-1.2,0,-0.3,0,0,-0.2,0,0,0.5,0,0,-0.2,1.2,0,-0.3]),3));birdGeo.computeVertexNormals();
 const seedGeo=new THREE.OctahedronGeometry(0.7,0),seedMat=new THREE.MeshBasicMaterial({color:'#ffd27a'}),haloMat=new THREE.MeshBasicMaterial({color:'#ffd27a',transparent:true,opacity:0.18,depthWrite:false});
-const crownMat=L('#7d8a76');
+const voidMat=new THREE.MeshLambertMaterial({color:'#2b2638',flatShading:true,transparent:true,opacity:0.92});
 function gy(x,z,fallback=0,l){const g=l===undefined?groundAt(x,z):groundL(l,x,z);return g===VOID?fallback:g} // top-most ground, or the ground of layer l
 const gyB=(x,z,y,fallback)=>{const g=groundAt(x,z,y);return g===VOID?fallback:g}; // the ground below height y
 function buildObjects(){
- world.clear();W.obs=[];W.seeds=[];W.zones=[];W.fences=[];W.gates=[];W.tree=null;W.statue=null;W.statues=[];W.bird=null;W.nests={};
+ world.clear();W.obs=[];W.seeds=[];W.zones=[];W.fences=[];W.gates=[];W.tree=null;W.trees=[];W.statue=null;W.statues=[];W.bird=null;W.nests={};
  const rocks=level.objects.filter(o=>o.type==='rock');
  if(rocks.length){const im=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),L('#8a8496'),rocks.length);const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),v=new THREE.Vector3(),sc=new THREE.Vector3();
   rocks.forEach((o,i)=>{const b=gy(o.x,o.z,0,lay(o));m4.compose(v.set(o.x,b+o.r*0.3,o.z),q.setFromAxisAngle(sc.set(0.3,1,0.2).normalize(),i*1.7),sc.set(o.r,o.r*0.8,o.r));im.setMatrixAt(i,m4);W.obs.push({x:o.x,z:o.z,r:o.r*0.9,base:b-0.5,h:o.r*1.3})});world.add(im)}
  for(const o of level.objects){
   const b=gy(o.x,o.z,0,lay(o));
-  if(o.type==='tree'){const g=new THREE.Group();g.add(new THREE.Mesh(new THREE.CylinderGeometry(3.6,4.6,19,9).translate(0,9.5,0),L('#6b4a33')));
-   [[0,24,0,9],[6,21,4,6],[-6,22,-3,6.5],[3,27,-5,6],[-4,20,6,5.5],[5,20,-6,5]].forEach(([x,y,z,r])=>{const m=new THREE.Mesh(new THREE.IcosahedronGeometry(r,0),crownMat);m.position.set(x,y,z);g.add(m)});
-   g.position.set(o.x,b-0.5,o.z);world.add(g);W.obs.push({x:o.x,z:o.z,r:4.6,base:b-1,h:19});W.tree={o,crown:new THREE.Vector3(o.x,b+23.5,o.z),g}}
+  if(o.type==='tree'){const g=new THREE.Group(),cm=L('#7d8a76');g.add(new THREE.Mesh(new THREE.CylinderGeometry(3.6,4.6,19,9).translate(0,9.5,0),L('#6b4a33')));
+   [[0,24,0,9],[6,21,4,6],[-6,22,-3,6.5],[3,27,-5,6],[-4,20,6,5.5],[5,20,-6,5]].forEach(([x,y,z,r])=>{const m=new THREE.Mesh(new THREE.IcosahedronGeometry(r,0),cm);m.position.set(x,y,z);g.add(m)});
+   g.position.set(o.x,b-0.5,o.z);world.add(g);W.obs.push({x:o.x,z:o.z,r:4.6,base:b-1,h:19});
+   // one void cloud per stone witch the tree waits for; her wind hex spark takes its place
+   const needs=treeNeeds(o),slots=needs.map((id,i)=>{const a=i/Math.max(1,needs.length)*TAU+0.4,R=needs.length>1?7:0,pos=new THREE.Vector3(o.x+Math.cos(a)*R,b+40,o.z+Math.sin(a)*R);
+    const cloud=new THREE.Group();[[0,0,0,2.2],[1.8,-0.3,0.6,1.6],[-1.7,-0.2,-0.5,1.7],[0.3,0.9,-0.8,1.4]].forEach(([x,y,z,r])=>{const m=new THREE.Mesh(new THREE.IcosahedronGeometry(r,0),voidMat);m.position.set(x,y,z);cloud.add(m)});cloud.position.copy(pos);world.add(cloud);
+    const spark=new THREE.Mesh(new THREE.OctahedronGeometry(1.1,0),shared.star);spark.add(new THREE.Mesh(new THREE.SphereGeometry(2,10,8),haloMat));spark.visible=false;world.add(spark);return{id,pos,cloud,spark,t:null,from:new THREE.Vector3()}});
+   const bubble=new THREE.Group(),bm=new THREE.MeshBasicMaterial({color:'#f4f0ff'});const bb=new THREE.Mesh(new THREE.SphereGeometry(1.4,10,6),bm);bb.scale.set(1.5,1,0.5);bubble.add(bb);const tail=new THREE.Mesh(new THREE.ConeGeometry(0.45,1.1,5),bm);tail.position.set(-0.9,-1.1,0);tail.rotation.z=0.6;bubble.add(tail);
+   for(let i=-1;i<=1;i++){const d=new THREE.Mesh(new THREE.SphereGeometry(0.22,6,4),new THREE.MeshBasicMaterial({color:'#2a1f3d'}));d.position.set(i*0.7,0,0.6);bubble.add(d)}bubble.position.set(o.x+5.5,b+14,o.z+3);world.add(bubble);
+   const tr={o,crown:new THREE.Vector3(o.x,b+23.5,o.z),g,cm,slots,bubble};W.trees.push(tr);if(!W.tree)W.tree=tr}
   if(o.type==='seed'||o.type==='birdseed'){const m=new THREE.Mesh(seedGeo,seedMat);m.add(new THREE.Mesh(new THREE.SphereGeometry(1.4,10,8),haloMat));const home=new THREE.Vector3(o.x,(o.y!=null?o.y+baseOf(lay(o)):b+1.4),o.z);m.position.copy(home);world.add(m);
    const cage=o.hidden?new THREE.Mesh(new THREE.IcosahedronGeometry(1.6,0),new THREE.MeshLambertMaterial({color:'#5a4030',flatShading:true,transparent:true,opacity:0.85})):null;if(cage){cage.position.copy(home);world.add(cage)}
    W.seeds.push({o,id:o.id,m,cage,home,got:false,carried:o.type==='birdseed',released:!o.hidden})}
@@ -545,21 +552,26 @@ function physics(dt,inp){
 }
 
 // ================= STORY, QUESTS (in a shared world the host runs these for everyone)
-const prog={spent:0,woke:new Set(),seeds:new Set(),statue:false,revived:false,ended:false,last:null,released:new Set(),opened:new Set()};
+const prog={trees:new Set(),spent:0,woke:new Set(),seeds:new Set(),statue:false,revived:false,ended:false,last:null,released:new Set(),opened:new Set()};
 let testPlay=false;
-const progJSON=()=>({raised:[...raised],seeds:[...prog.seeds],woke:[...prog.woke],spent:prog.spent,statue:prog.statue,revived:prog.revived,ended:prog.ended,last:prog.last,released:[...prog.released],opened:[...prog.opened]});
+const progJSON=()=>({raised:[...raised],seeds:[...prog.seeds],woke:[...prog.woke],spent:prog.spent,trees:[...prog.trees],statue:prog.statue,revived:prog.revived,ended:prog.ended,last:prog.last,released:[...prog.released],opened:[...prog.opened]});
 function loadProg(sv){prog.raisedIds=sv&&sv.raised||[];prog.seeds=new Set(sv?sv.seeds||[]:[]);prog.statue=!!(sv&&sv.statue);prog.revived=!!(sv&&sv.revived);prog.ended=!!(sv&&sv.ended);prog.last=sv?sv.last||null:null;prog.released=new Set(sv?sv.released||[]:[]);prog.opened=new Set(sv?sv.opened||[]:[]);
  prog.woke=new Set(sv&&sv.woke||[]);if(sv&&sv.statue&&!sv.woke){const st=level.objects.find(o=>o.type==='statue');if(st){prog.woke.add(st.id);prog.last=st.id}}prog.statue=prog.woke.size>0;
+ prog.trees=new Set(sv&&sv.trees||(sv&&sv.revived?level.objects.filter(o=>o.type==='tree').map(o=>o.id):[]));prog.revived=allTreesRevived();
  prog.spent=sv&&sv.spent!=null?sv.spent:level.objects.filter(o=>o.type==='statue'&&prog.woke.has(o.id)).reduce((t,o)=>t+(o.need??level.objects.filter(x=>x.type==='seed'||x.type==='birdseed').length),0)} // older saves: one statue, no spending yet
 function persist(){if(NET.role==='host'){scheduleCloudSave();return}if(NET.role==='client'||testPlay)return;store.set('save',progJSON())}
 const totalSeeds=()=>W.seeds.length;
+// great trees: one per area; each waits for its list of stone witches (tree.needs, default all statues), then revives when every player reaches its crown
+const treeNeeds=o=>Array.isArray(o.needs)?o.needs:level.objects.filter(x=>x.type==='statue').map(x=>x.id);
+const trName=tr=>tr.o.name||'the great tree',trRevived=tr=>prog.trees.has(tr.o.id),trReady=tr=>treeNeeds(tr.o).every(id=>prog.woke.has(id));
+const allTreesRevived=()=>{const ts=level.objects.filter(o=>o.type==='tree');return ts.length>0&&ts.every(o=>prog.trees.has(o.id))};
 // stone witches: each wakes when enough unspent seeds are collected (statue.need, default all) and every player gathers around her; waking spends them
 const avail=()=>Math.max(0,prog.seeds.size-prog.spent);
 const stName=st=>st.o.name||'the stone witch',stNeed=st=>Math.min(totalSeeds(),st.o.need??totalSeeds()),isAwake=st=>prog.woke.has(st.o.id);
 function goalStatue(){let best=null,bd=1e18;for(const st of W.statues){if(isAwake(st))continue;const d=(st.o.x-me.x)**2+(st.o.z-me.z)**2;if(d<bd){bd=d;best=st}}return best} // nearest sleeping one
 function life(){return prog.revived?1:0.12+(totalSeeds()?prog.seeds.size/totalSeeds()*0.45:0)+(prog.statue?0.2:0)}
 function applyLife(){const l=life();canvas.style.filter=`grayscale(${(1-l)*0.9}) brightness(${0.85+l*0.15})`;scene.background.copy(skyDead).lerp(skyAlive,l);scene.fog.color.copy(scene.background);scene.fog.far=prog.revived?900:260;
- audio.setLevel(prog.revived?3:prog.statue?2:prog.seeds.size>=1?1:0);crownMat.color.set(prog.revived?'#3f9e55':'#7d8a76')}
+ audio.setLevel(prog.revived?3:prog.statue?2:prog.seeds.size>=1?1:0);for(const tr of W.trees)tr.cm.color.set(trRevived(tr)?'#3f9e55':'#7d8a76')}
 const dlg={active:false,queue:[],done:null};
 function say(lines,done){dlg.queue=lines.slice();dlg.done=done||null;dlg.active=true;$('dlg').classList.remove('hidden');advanceDialogue(true)}
 function advanceDialogue(first){if(!first&&!dlg.active)return;const l=dlg.queue.shift();if(!l){dlg.active=false;$('dlg').classList.add('hidden');const d=dlg.done;dlg.done=null;d&&d();return}$('dlgWho').textContent=l[0];$('dlgTxt').textContent=l[1]}
@@ -580,6 +592,7 @@ function objective(){
  const st=goalStatue();if(st){const k=stNeed(st);if(avail()<k)return`Find wind seeds to wake ${stName(st)} (${avail()}/${k}).`;return`Everyone gather at ${stName(st)} to wake her.`}
  if(prog.seeds.size<n)return`Find the wind seeds (${prog.seeds.size}/${n}).`;
  if(W.gates.some(g=>!g.open))return'All four witches into the ring by the new ramp.';
+ const tr=W.trees.find(t=>!trRevived(t)&&trReady(t));if(tr)return`Fly up to ${trName(tr)}'s crown, all of you together.`;
  return'Race down the new ramp and fly up to the Storyteller\'s crown.';
 }
 let hudGoal;
@@ -587,12 +600,15 @@ function renderHud(){$('obj').textContent=objective();const s=$('seeds');s.repla
  if(id!==hudGoal){if(hudGoal!==undefined&&st){s.classList.remove('switch');void s.offsetWidth;s.classList.add('switch')}hudGoal=id} // a short glow when the goal witch changes
  if(!st)return;const k=stNeed(st),got=Math.min(avail(),k);for(let j=0;j<k;j++){const i=document.createElement('i');if(j<got)i.className='got';s.append(i)}
  const b=document.createElement('b');b.textContent=stName(st);s.append(document.createTextNode(`${got}/${k} · `),b)}
-function hudTick(){const st=goalStatue();if((st?st.o.id:null)!==hudGoal)renderHud()}
+let talkTree=null;
+function hudTick(){const st=goalStatue();if((st?st.o.id:null)!==hudGoal)renderHud();
+ const tr=dlg.active?null:W.trees.find(t=>Math.hypot(me.x-t.o.x,me.z-t.o.z)<20&&me.y<t.crown.y+6)||null;if(tr!==talkTree){talkTree=tr;$('talkBtn').classList.toggle('hidden',!tr);if(tr)$('talkBtn').textContent=`💬 Listen to ${trName(tr)}`}}
+$('talkBtn').onclick=()=>{if(talkTree&&!dlg.active)say(treeStory(talkTree))};
 function seedVisual(sd){sd.got=true;sd.carried=false;sd.m.visible=false;burst(sd.m.position.x,sd.m.position.y,sd.m.position.z,gold,26,6)}
 function collect(sd){if(sd.got)return;seedVisual(sd);prog.seeds.add(sd.id);prog.last=sd.id;fx('sfx','seed');fx('flash',`Wind seed ${prog.seeds.size}/${totalSeeds()}`,1400);
  persist();applyLife();renderHud();const ready=W.statues.find(st=>!isAwake(st)&&stNeed(st)===avail());if(ready)fx('hint',`Enough seeds to wake ${stName(ready)}! Everyone gather around her.`,5000)}
 function raiseGround(id){if(raised.has(id))return;raised.add(id);buildTerrain();buildObjectsKeepState();shake=0.8;audio.wake()}
-function buildObjectsKeepState(){const got=new Set(W.seeds.filter(s=>s.got).map(s=>s.id)),rel=new Set(W.seeds.filter(s=>s.released).map(s=>s.id)),ks=new Map(W.statues.map(st=>[st.o.id,st.k]));buildObjects();restoreWorldState(got,rel);for(const st of W.statues)if(ks.has(st.o.id))st.k=ks.get(st.o.id)} // keeps a wake-up animation running
+function buildObjectsKeepState(){const got=new Set(W.seeds.filter(s=>s.got).map(s=>s.id)),rel=new Set(W.seeds.filter(s=>s.released).map(s=>s.id)),ks=new Map(W.statues.map(st=>[st.o.id,st.k])),ts=new Map(W.trees.flatMap(tr=>tr.slots.map(sl=>[tr.o.id+'/'+sl.id,[sl.t,sl.from.clone()]])));buildObjects();restoreWorldState(got,rel);for(const st of W.statues)if(ks.has(st.o.id))st.k=ks.get(st.o.id);for(const tr of W.trees)for(const sl of tr.slots){const v=ts.get(tr.o.id+'/'+sl.id);if(v){sl.t=v[0];sl.from.copy(v[1])}}} // keeps a wake-up animation running
 function restoreWorldState(got,rel){for(const s of W.seeds){if(got.has(s.id)||prog.seeds.has(s.id)){s.got=true;s.m.visible=false}if(rel.has(s.id)||prog.released.has(s.id))releaseSeed(s,true)}if(W.bird&&W.bird.s.got)W.bird.state='flee';for(const st of W.statues)st.awake=isAwake(st);for(const g of W.gates)if(prog.opened.has(g.o.id))openGate(g,true);for(const z of W.zones){const t=z.o.target;if(prog.released.has(t)||prog.opened.has(t)||raised.has(t))z.done=true}}
 function releaseSeed(sd,quiet){if(sd.released&&!quiet)return;sd.released=true;prog.released.add(sd.id);if(sd.cage){sd.cage.visible=false}if(!quiet){burst(sd.home.x,sd.home.y,sd.home.z,gold,30,7);fx('sfx','zone');fx('hint','A wind seed is free! Look for its glow.',4500);persist()}}
 function openGate(g,quiet){if(g.open&&!quiet)return;g.open=true;prog.opened.add(g.o.id);if(!quiet){fx('sfx','zone');fx('flash','The way is open!',1500);persist()}}
@@ -601,8 +617,11 @@ function wakeStatue(st){prog.spent+=stNeed(st);prog.woke.add(st.o.id);prog.statu
  if(st.o.raises)raiseGround(st.o.raises);const nm=stName(st);
  if(nm!==WREN){fx('say',[[nm,'…wind? I can feel the wind again.'],[nm,st.o.raises?'You carried my breath back to me. Feel the ground move: I made a new way for you.':'You carried my breath back to me. Thank you, little witches.']]);return}
  fx('say',[[WREN,'…wind? I can feel the wind again.'],[WREN,'I fell here when the grove went still. You carried my breath back to me.'],[WREN,'Feel the ground move: I raised a ramp for you. Stand together in the ring beside it, then race down and fly up to the Storyteller.']])}
-function revive(){prog.revived=true;persist();fx('sfx','revive');if(W.tree)burst(W.tree.crown.x,W.tree.crown.y,W.tree.crown.z,gold,80,10);applyLife();renderHud();
- fx('say',[[TREE,'Breath! I can breathe again.'],[TREE,'Look how far you can see now. Meadow downs and Whisper forest still sleep out there.']],'end')}
+function revive(tr){if(trRevived(tr))return;prog.trees.add(tr.o.id);prog.revived=allTreesRevived();persist();fx('sfx','revive');burst(tr.crown.x,tr.crown.y,tr.crown.z,gold,80,10);applyLife();renderHud();
+ if(prog.revived&&trName(tr)===TREE){fx('say',[[TREE,'Breath! I can breathe again.'],[TREE,'Look how far you can see now. Meadow downs and Whisper forest still sleep out there.']],'end');return}
+ fx('say',[[trName(tr),'Breath! I can breathe again. Thank you, little witches.']],prog.revived?'end':undefined)}
+function treeStory(tr){const lines=String(tr.o.story||'').split('|').map(t=>t.trim()).filter(Boolean).map(t=>[trName(tr),t]);const miss=treeNeeds(tr.o).filter(id=>!prog.woke.has(id)).map(id=>{const o=level.objects.find(x=>x.id===id);return o&&o.name||id});
+ lines.push([trName(tr),trRevived(tr)?'My crown is green again. Thank you.':miss.length?`${miss.length} void cloud${miss.length>1?'s':''} still hang${miss.length>1?'':'s'} over my crown. Wake ${miss.join(' and ')}.`:'All the sparks are here. Gather at my crown, all of you together.']);return lines}
 const inZone=(z,x,zz)=>Math.hypot(x-z.o.x,zz-z.o.z)<z.o.r;
 // every real witch in this world: you, plus remote players (host side)
 function players(){const a=[{id:NET.myId,x:me.x,y:me.y,z:me.z,g:me.grounded}];if(NET.role==='host')for(const [id,r] of NET.remote)if(r.s)a.push({id,x:r.s[0],y:r.s[1],z:r.s[2],g:!!r.s[8]});return a}
@@ -618,6 +637,14 @@ function animateWorld(dt,now){
   st.fig.scale.setScalar(1+Math.sin(Math.min(1,k*1.6)*Math.PI)*0.18);st.fig.position.y=e*(0.5+Math.sin(now/650+st.o.x)*0.25);
   st.star.visible=st.orbit.visible=k>0.3;st.star.rotation.y+=dt*2;st.orbit.rotation.y+=dt*0.9;st.orbit.position.y=3.2+Math.sin(now/900)*0.4;
   if(Math.random()<dt*6)emit(st.o.x+(Math.random()-.5)*3,st.g.position.y+1+Math.random()*4,st.o.z+(Math.random()-.5)*3,0,1.2,0,1.2,gold)}
+ for(const tr of W.trees){tr.bubble.position.y=tr.g.position.y+14.5+Math.sin(now/600)*0.3;tr.bubble.visible=!dlg.active;
+  for(const sl of tr.slots){const st=W.statues.find(s=>s.o.id===sl.id),awake=prog.woke.has(sl.id);
+   if(!awake){sl.t=null;sl.spark.visible=false;sl.cloud.visible=true;sl.cloud.scale.setScalar(1);sl.cloud.rotation.y+=dt*0.15;sl.cloud.position.y=sl.pos.y+Math.sin(now/1300+sl.pos.x)*0.4;continue}
+   if(sl.t==null){if(st&&st.k!=null&&st.k<1){if(st.k<0.5)continue;sl.t=0;sl.from.set(st.o.x,st.g.position.y+6,st.o.z)}else sl.t=1} // just woken: her spark flies to the tree
+   if(sl.t<1){sl.t=Math.min(1,sl.t+dt/3);const e=sl.t*sl.t*(3-2*sl.t);sl.spark.position.lerpVectors(sl.from,sl.pos,e);sl.spark.position.y+=Math.sin(sl.t*Math.PI)*14;if(Math.random()<0.6)emit(sl.spark.position.x,sl.spark.position.y,sl.spark.position.z,0,0.5,0,0.8,gold);
+    sl.cloud.scale.setScalar(Math.max(0.01,1-Math.max(0,sl.t-0.7)/0.3));if(sl.t>=1)burst(sl.pos.x,sl.pos.y,sl.pos.z,gold,30,6)}
+   else{sl.spark.position.set(sl.pos.x,sl.pos.y+Math.sin(now/500+sl.pos.x)*0.3,sl.pos.z);sl.cloud.visible=false}
+   sl.spark.visible=true;sl.spark.rotation.y+=dt*2}}
 }
 function questTick(dt,now){
  const ps=players();
@@ -636,7 +663,10 @@ function questTick(dt,now){
   if(enough&&near(me,st)&&!ps.every(p=>near(p,st))&&!hintsShown.has('waitAll'+st.o.id)){hintsShown.add('waitAll'+st.o.id);hint(`Wait for everyone: ${stName(st)} wakes when all of you are here.`,4500)}
   if(!enough&&Math.hypot(me.x-st.o.x,me.z-st.o.z)<12&&!hintsShown.has('early'+st.o.id)){hintsShown.add('early'+st.o.id);say([[stName(st),`(The stone is cold. ${k} hollow${k>1?'s':''} in her hands wait for something.)`]])}}
  if(gather){gatherT+=dt;if(gatherT>2.6){const st=gather;gather=null;wakeStatue(st)}}
- if(W.tree&&prog.statue&&!prog.revived&&!dlg.active&&ps.some(p=>p.y>W.tree.crown.y-14&&Math.hypot(p.x-W.tree.crown.x,p.y-W.tree.crown.y,p.z-W.tree.crown.z)<12))revive();
+ const atCrown=(p,tr)=>p.y>tr.crown.y-14&&Math.hypot(p.x-tr.crown.x,p.y-tr.crown.y,p.z-tr.crown.z)<14;
+ for(const tr of W.trees){if(trRevived(tr))continue;const meThere=atCrown(me,tr);
+  if(!trReady(tr)){if(meThere&&!hintsShown.has('clouds'+tr.o.id)){hintsShown.add('clouds'+tr.o.id);const n=treeNeeds(tr.o).filter(id=>!prog.woke.has(id)).length;hint(`${n} void cloud${n>1?'s':''} still hang${n>1?'':'s'} over ${trName(tr)}. Wake the stone witches first.`,4500)}continue}
+  if(ps.every(p=>atCrown(p,tr))&&!dlg.active){tr.gt=(tr.gt||0)+dt;if(tr.gt>1.5){tr.gt=0;revive(tr)}}else{tr.gt=0;if(meThere&&!hintsShown.has('crownAll'+tr.o.id)){hintsShown.add('crownAll'+tr.o.id);hint(`Wait for everyone: ${trName(tr)} revives when all of you are at its crown.`,4500)}}}
 }
 
 // ================= SEED BIRD (two-witch quest: one bonks the nest tree, one races from the zone)
@@ -728,20 +758,20 @@ class Track{constructor(){this.buf=[];this.off=null;this.log=[];this.lat=[];this
 // position + facing from a track sample of player-state arrays
 function poseFrom(sm,out){if(!sm)return null;if(sm.a){const a=sm.a,c=sm.c,k=sm.k;out.x=a[0]+(c[0]-a[0])*k;out.y=a[1]+(c[1]-a[1])*k;out.z=a[2]+(c[2]-a[2])*k;out.yaw=lerpAng(a[3],c[3],k);out.s=c}else{const v=sm.v,e=sm.ex,sp=v[9]??0;out.x=v[0]+Math.sin(v[3])*sp*e;out.y=v[1]+(v[5]??0)*e;out.z=v[2]+Math.cos(v[3])*sp*e;out.yaw=v[3];out.s=v}return out}
 const pose={x:0,y:0,z:0,yaw:0,s:null};
-function snapshot(){const B=W.bird;return{t:Math.round(performance.now()),got:[...prog.seeds],rel:[...prog.released],open:[...prog.opened],raised:[...raised],woke:[...prog.woke],spent:prog.spent,statue:prog.statue,revived:prog.revived,last:prog.last,
+function snapshot(){const B=W.bird;return{t:Math.round(performance.now()),got:[...prog.seeds],rel:[...prog.released],open:[...prog.opened],raised:[...raised],woke:[...prog.woke],spent:prog.spent,trees:[...prog.trees],statue:prog.statue,revived:prog.revived,last:prog.last,
  z:W.zones.map(z=>[z.count,z.active?1:0,z.done?1:0]),f:W.fences.map(f=>f.down?1:0),
  b:B?[B.state,r2(B.pos.x),r2(B.pos.y),r2(B.pos.z),r2(B.s.m.position.x),r2(B.s.m.position.y),r2(B.s.m.position.z),B.s.carried?1:0]:null,
  ai:activeMates().map(m=>{const p=m.w.root.position;return[r2(p.x),r2(p.y),r2(p.z),r2(m.yaw)]})}}
 function applySnapshot(q){
- if(!q)return;if(q.t&&q.t<=NET.lastQt)return;NET.lastQt=q.t||NET.lastQt;const before=[prog.seeds.size,prog.woke.size,prog.spent,prog.revived].join();
+ if(!q)return;if(q.t&&q.t<=NET.lastQt)return;NET.lastQt=q.t||NET.lastQt;const before=[prog.seeds.size,prog.woke.size,prog.spent,prog.trees.size,prog.revived].join();
  for(const id of q.raised||[])if(!raised.has(id))raiseGround(id);
- prog.seeds=new Set(q.got);prog.released=new Set(q.rel);prog.opened=new Set(q.open);prog.woke=new Set(q.woke||[]);prog.spent=q.spent||0;prog.statue=prog.woke.size>0;prog.revived=!!q.revived;prog.last=q.last;
+ prog.seeds=new Set(q.got);prog.released=new Set(q.rel);prog.opened=new Set(q.open);prog.woke=new Set(q.woke||[]);prog.spent=q.spent||0;prog.statue=prog.woke.size>0;prog.trees=new Set(q.trees||[]);prog.revived=!!q.revived;prog.last=q.last;
  for(const s of W.seeds){if(prog.seeds.has(s.id)&&!s.got){seedVisual(s);audio.seed()}if(prog.released.has(s.id)&&!s.released)releaseSeed(s,true)}
  for(const g of W.gates)if(prog.opened.has(g.o.id)&&!g.open)openGate(g,true);
  W.zones.forEach((z,i)=>{const v=(q.z||[])[i];if(v){z.count=v[0];z.active=!!v[1];z.done=!!v[2]}});W.fences.forEach((f,i)=>f.down=!!(q.f||[])[i]);for(const st of W.statues){const a=isAwake(st);if(a&&!st.awake)st.k=0;st.awake=a} // a client sees her wake up too
  const B=W.bird,tnow=performance.now();if(B){if(q.b){B.state=q.b[0];(NET.birdTr||(NET.birdTr=new Track())).push(q.t,[q.b[1],q.b[2],q.b[3]],tnow);B.m.visible=true;B.s.carried=!!q.b[7];if(!B.s.got)B.s.m.position.set(q.b[4],q.b[5],q.b[6])}else B.m.visible=false}
  NET.ai=q.ai||[];NET.aiTr=NET.aiTr||[];NET.ai.forEach((a,i)=>{(NET.aiTr[i]||(NET.aiTr[i]=new Track())).push(q.t,a,tnow)});
- if([prog.seeds.size,prog.woke.size,prog.spent,prog.revived].join()!==before){applyLife();renderHud()}
+ if([prog.seeds.size,prog.woke.size,prog.spent,prog.trees.size,prog.revived].join()!==before){applyLife();renderHud()}
 }
 // remote witches
 function remoteWitch(id){const r=NET.remote.get(id);if(!r.w){r.w=makeWitch(COLORS[id%4]);r.yaw=0;r.init=false}return r.w}
@@ -877,7 +907,7 @@ const TYPES={
  ridge:{g:'ground',label:'Ridge or wall',make:(x,z)=>({shape:'ridge',mode:'raise',w:3,side:3,h0:gHere(x,z),rough:'keep',pts:[[x-15,z,gHere(x,z)+6],[x+15,z,gHere(x,z)+6]],tags:[]})},
  rock:{g:'objects',label:'Rock',make:(x,z)=>({type:'rock',x,z,r:1.5,tags:['obstacle']})},
  nest:{g:'objects',label:'Nest tree',make:(x,z)=>({type:'nest',x,z,tags:['bird home','bonk target']})},
- tree:{g:'objects',label:'Tree',make:(x,z)=>({type:'tree',x,z,tags:['narrator']})},
+ tree:{g:'objects',label:'Tree',make:(x,z)=>({type:'tree',x,z,name:'',needs:[],story:'',tags:['narrator']})},
  statue:{g:'objects',label:'Statue',make:(x,z)=>({type:'statue',x,z,name:'',need:1,raises:'',tags:['story beat']})},
  seed:{g:'quest',label:'Seed',make:(x,z)=>({type:'seed',x,z,tags:['collectible']})},
  birdseed:{g:'quest',label:'Bird seed',make:(x,z)=>({type:'birdseed',x,z,nest:'',zone:'',grab:6.5,tags:['timer']})},
@@ -975,7 +1005,7 @@ function edDraw(){
  ex.strokeStyle='rgba(255,255,255,.5)';ex.lineWidth=1;ex.beginPath();ex.moveTo(W2/2-8,H2/2);ex.lineTo(W2/2+8,H2/2);ex.moveTo(W2/2,H2/2-8);ex.lineTo(W2/2,H2/2+8);ex.stroke();
 }
 function edInfo(){$('edInfo').textContent=ed.tool?`Tap the map to place on ${layerName(ed.layer)}: ${TYPES[ed.tool].label}`:`${layerName(ed.layer)} · ${ed.boxMode?'Select: tap things or drag a box to pick several · ':''}drag to move things or pan · pinch or scroll to zoom · centre ${Math.round(ed.view.x)}, ${Math.round(ed.view.z)} · ${level.ground.length} areas, ${level.objects.length} objects`}
-function edWarn(){const w=[];const ids=new Set([...level.ground,...level.objects].map(o=>o.id).filter(Boolean));let untagged=0;for(const o of [...level.ground,...level.objects])if(!(o.tags||[]).length)untagged++;if(untagged)w.push(`${untagged} element${untagged>1?'s':''} without a purpose`);for(const o of level.objects){if(o.type==='zone'&&o.target&&!ids.has(o.target))w.push(`zone ${o.id||''} targets missing "${o.target}"`);if(o.type==='birdseed'&&(!ids.has(o.nest)||!ids.has(o.zone)))w.push(`bird seed ${o.id||''} needs a nest and a zone`);if(o.type==='statue'&&o.raises&&!ids.has(o.raises))w.push(`statue raises missing "${o.raises}"`);}{const nSeeds=level.objects.filter(x=>x.type==='seed'||x.type==='birdseed').length,sts=level.objects.filter(x=>x.type==='statue'),need=sts.reduce((t,o)=>t+(o.need??nSeeds),0);if(sts.length&&need>nSeeds)w.push(`the stone witches need ${need} seeds together, the level has ${nSeeds}: players can get stuck`)}$('edWarn').textContent=w.join(' · ')}
+function edWarn(){const w=[];const ids=new Set([...level.ground,...level.objects].map(o=>o.id).filter(Boolean));let untagged=0;for(const o of [...level.ground,...level.objects])if(!(o.tags||[]).length)untagged++;if(untagged)w.push(`${untagged} element${untagged>1?'s':''} without a purpose`);for(const o of level.objects){if(o.type==='zone'&&o.target&&!ids.has(o.target))w.push(`zone ${o.id||''} targets missing "${o.target}"`);if(o.type==='birdseed'&&(!ids.has(o.nest)||!ids.has(o.zone)))w.push(`bird seed ${o.id||''} needs a nest and a zone`);if(o.type==='statue'&&o.raises&&!ids.has(o.raises))w.push(`statue raises missing "${o.raises}"`);if(o.type==='tree'&&Array.isArray(o.needs))for(const id of o.needs)if(!ids.has(id))w.push(`${o.name||'tree'} waits for missing "${id}"`)}{const nSeeds=level.objects.filter(x=>x.type==='seed'||x.type==='birdseed').length,sts=level.objects.filter(x=>x.type==='statue'),need=sts.reduce((t,o)=>t+(o.need??nSeeds),0);if(sts.length&&need>nSeeds)w.push(`the stone witches need ${need} seeds together, the level has ${nSeeds}: players can get stuck`)}$('edWarn').textContent=w.join(' · ')}
 // hit testing
 function hitObj(sx,sy){for(let i=level.objects.length-1;i>=0;i--){const o=level.objects[i];if(lay(o)!==ed.layer)continue;const [x,y]=toS(o.x,o.z),rad=Math.max(12,(o.r||0)*ed.view.s*(o.type==='zone'||o.type==='fence'?0.6:1));if(Math.hypot(sx-x,sy-y)<rad)return i}return -1}
 function hitGround(wx,wz){for(let i=level.ground.length-1;i>=0;i--)if(lay(level.ground[i])===ed.layer&&areaHit(level.ground[i],wx,wz))return i;return -1}
@@ -1048,7 +1078,8 @@ function renderProps(){
  const sel=(key,label)=>{const l=document.createElement('label');l.textContent=label;const s=document.createElement('select');const ids=[...level.ground,...level.objects].map(o=>o.id).filter(Boolean);for(const id of ['',...ids]){const o=document.createElement('option');o.value=id;o.textContent=id||'—';s.append(o)}s.value=it[key]||'';s.onchange=()=>{pushUndo();it[key]=s.value;changed()};l.append(s);row.append(l)};
  const onLayer=()=>{const v=clamp(Math.round(it.layer||0),0,9);if(v)it.layer=v;else delete it.layer;ed.layer=v;buildBar();edInfo()};
  if(kind==='spawn'){num('x','x');num('z','z');num('yaw','facing°');num('layer','layer',it,onLayer)}
- else{txt('id','id');const sh=SHAPERS.includes(it.shape);if(kind==='statue'){txt('name','name');txt('color','robe colour')}for(const f of FIELDS[kind]||[])num(f,kind==='statue'&&f==='need'?'seeds needed':sh&&f==='h0'?'foot height':sh&&f==='h'?(kind==='hill'&&it.h<(it.h0??0)?'bottom height':'top height'):NAMES[f]);
+ else{txt('id','id');const sh=SHAPERS.includes(it.shape);if(kind==='statue'){txt('name','name');txt('color','robe colour')}if(kind==='tree'){txt('name','name');txt('story','story (| between lines)','wide');const l=document.createElement('label');l.textContent='waits for';row.append(l);const sts=level.objects.filter(o=>o.type==='statue');if(!sts.length)l.textContent='waits for: no statues yet';
+  for(const so of sts){const c=document.createElement('label'),i=document.createElement('input');i.type='checkbox';i.checked=treeNeeds(it).includes(so.id);i.onchange=()=>{pushUndo();const n=new Set(treeNeeds(it));if(i.checked)n.add(so.id);else n.delete(so.id);it.needs=[...n];changed()};c.append(i,document.createTextNode(' '+(so.name||so.id)));row.append(c)}}for(const f of FIELDS[kind]||[])num(f,kind==='statue'&&f==='need'?'seeds needed':sh&&f==='h0'?'foot height':sh&&f==='h'?(kind==='hill'&&it.h<(it.h0??0)?'bottom height':'top height'):NAMES[f]);
   if(sh){const pick=(key,label,opts)=>{const l=document.createElement('label');l.textContent=label;const s2=document.createElement('select');s2.style.width='auto';for(const [v,t2] of opts){const o=document.createElement('option');o.value=v;o.textContent=t2;s2.append(o)}s2.value=it[key]||opts[0][0];s2.onchange=()=>{pushUndo();it[key]=s2.value;changed()};l.append(s2);row.append(l)};
    pick('mode','shapes the ground by',[['blend','blending into it'],['raise','raising it to at least'],['lower','lowering it to at most'],['add','adding on top']]);pick('rough','surface',[['keep','keep what is under'],['smooth','smooth'],['rough','rough']])}num('layer','layer',it,onLayer);for(const [k,lbl] of REFS[kind]||[])sel(k,lbl);if(ed.sel.k==='g'){if(!SHAPERS.includes(it.shape))chk('rough',' rough ground');chk('hidden',' hidden until raised')}if(kind==='seed')chk('hidden',' locked until a zone frees it');txt('tags','purposes','wide');if(it.grp){const d=document.createElement('div');d.className='muted';d.style.width='100%';d.textContent=`Part of group ${it.grp}. You are editing just this one.`;row.append(d)}}
  if(kind==='path'||kind==='ridge'){const box=document.createElement('div');box.className='pts';it.pts.forEach((pt,j)=>{const r=document.createElement('div');r.className='pt'+(j===ed.selPt?' sel':'');const b=document.createElement('b');b.textContent=`Point ${j+1}`;r.append(b);[['x',0],['z',1],['height',2]].forEach(([lab,k])=>{const l=document.createElement('label');l.textContent=lab;const i=document.createElement('input');i.type='number';i.step='any';i.value=pt[k];let armed=false;i.onfocus=()=>{armed=false};i.oninput=()=>{const v=parseFloat(i.value);if(!Number.isFinite(v)||pt[k]===v)return;if(!armed){pushUndo();armed=true}pt[k]=v;changed()};i.onchange=i.oninput;l.append(i);r.append(l)});
