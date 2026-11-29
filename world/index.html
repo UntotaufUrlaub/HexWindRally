@@ -197,7 +197,7 @@ const store={get(k,d){try{const v=localStorage.getItem('hexgrove.'+k);return v==
 const isTouch=matchMedia('(pointer:coarse)').matches||'ontouchstart' in window;
 const r1=v=>Math.round(v*10)/10,r2=v=>Math.round(v*100)/100;
 // shared-world session state (role: solo | host | client)
-const NET={role:'solo',peer:null,conns:new Map(),hostConn:null,myId:0,nextId:1,code:'',remote:new Map(),pen:null,wantPen:false,ai:[],acc:0,saved:0,dirty:false};
+const NET={fast:new Map(),fastConn:null,lastQt:0,role:'solo',peer:null,conns:new Map(),hostConn:null,myId:0,nextId:1,code:'',remote:new Map(),pen:null,wantPen:false,ai:[],acc:0,saved:0,dirty:false};
 
 // ================= SOUND (synthesised; music layers return as the grove comes back to life)
 const audio=(()=>{
@@ -636,9 +636,10 @@ let cloudTimer=0;function scheduleCloudSave(){if(NET.role!=='host'||!cloudCfg())
 // ================= SHARED-WORLD SESSION (PeerJS: the world code is also the room)
 const PREFIX='hexwind-grove-v1-',COLOR_NAMES=['Red','Teal','Gold','Purple'];
 const witchName=id=>id===NET.myId?'You':`${COLOR_NAMES[id%4]} witch`;
-function netStatsRender(){if($('netStats').classList.contains('hidden'))return;const now=performance.now(),lines=[];for(const [id,r] of NET.remote){if(!r.tr)continue;const st=r.tr.stats(now);lines.push(`${COLOR_NAMES[id%4]}: ${st.rate.toFixed(1)} updates/s, gap avg ${st.mean.toFixed(0)} ms, max ${st.max.toFixed(0)} ms`)}lines.push(`Shown ${NET_DELAY} ms behind to smooth movement`);$('netStatsTxt').innerHTML='';for(const l of lines){const d=document.createElement('div');d.textContent=l;$('netStatsTxt').append(d)}}
+function netStatsRender(){if($('netStats').classList.contains('hidden'))return;const now=performance.now(),lines=[];for(const [id,r] of NET.remote){if(!r.tr)continue;const st=r.tr.stats(now);lines.push(`${COLOR_NAMES[id%4]}: ${st.rate.toFixed(1)} updates/s, gap avg ${st.mean.toFixed(0)} ms, max ${st.max.toFixed(0)} ms, shown ${Math.round(r.tr.delay)} ms behind`)}lines.push(NET.fastConn||NET.fast.size?'Positions use the fast channel':'Positions use the strict channel');$('netStatsTxt').innerHTML='';for(const l of lines){const d=document.createElement('div');d.textContent=l;$('netStatsTxt').append(d)}}
 function netStatus(t){$('netStatus').textContent=t}
 function netInfo(){$('netBtn').classList.toggle('hidden',NET.role==='solo');if(NET.role==='solo'){$('netInfo').textContent='';$('netStats').classList.add('hidden');return}const n=1+NET.remote.size;let t=`World ${NET.code} · ${n} witch${n>1?'es':''} here`;if(NET.pen!=null)t+=` · ${witchName(NET.pen)} ${NET.pen===NET.myId?'are':'is'} editing`;if(NET.role==='host'&&NET.saved)t+=' · saved online';$('netInfo').textContent=t}
+function netSendFast(m){if(NET.role==='host'){for(const [id,c] of NET.conns){const f=NET.fast.get(id),ch=f&&f.open?f:c;if(ch.open)try{ch.send(m)}catch{}}}else if(NET.role==='client'){const ch=NET.fastConn&&NET.fastConn.open?NET.fastConn:NET.hostConn;if(ch&&ch.open)try{ch.send(m)}catch{}}}
 function netSend(m,except){if(NET.role==='host'){for(const [id,c] of NET.conns)if(id!==except&&c.open)try{c.send(m)}catch{}}else if(NET.role==='client'&&NET.hostConn&&NET.hostConn.open)try{NET.hostConn.send(m)}catch{}}
 const makeCode=()=>{const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<6;i++)s+=a[Math.floor(Math.random()*a.length)];return s};
 const myState=()=>[r2(me.x),r2(me.y),r2(me.z),r2(me.yaw),r2(me.steerS),r2(me.vy),r2(me.spin),me.stun>0?1:0,me.grounded?1:0,r2(me.speed),Math.round(performance.now())];
@@ -646,9 +647,9 @@ const validState=s=>Array.isArray(s)&&s.length===11&&s.every(Number.isFinite);
 // smooth motion for anything we only hear about now and then: show it ~0.1 s in the past and glide between
 // two received samples; if the next sample is late, keep going along the last speed for a moment
 const NET_DELAY=110;
-class Track{constructor(){this.buf=[];this.off=null;this.log=[]}
- push(t,v,now){if(this.buf.length&&t<=this.buf[this.buf.length-1].t)return;const o=now-t;this.off=this.off==null?o:o<this.off?o:this.off+(o-this.off)*0.02;this.buf.push({t,v});if(this.buf.length>30)this.buf.shift();this.log.push([Math.round(now),t]);if(this.log.length>400)this.log.shift()}
- sample(now){const b=this.buf;if(!b.length)return null;const tr=now-this.off-NET_DELAY;let i=b.length-1;if(tr>=b[i].t)return{v:b[i].v,ex:Math.min((tr-b[i].t)/1000,0.25)};while(i>0&&b[i-1].t>tr)i--;if(i===0)return{v:b[0].v,ex:0};const a=b[i-1],c=b[i];return{a:a.v,c:c.v,k:(tr-a.t)/((c.t-a.t)||1)}}
+class Track{constructor(){this.buf=[];this.off=null;this.log=[];this.lat=[];this.target=180;this.delay=180;this.ls=0}
+ push(t,v,now){if(this.buf.length&&t<=this.buf[this.buf.length-1].t)return;const o=now-t;this.off=this.off==null?o:o<this.off?this.off+(o-this.off)*0.15:this.off+(o-this.off)*0.01;this.buf.push({t,v});if(this.buf.length>40)this.buf.shift();this.lat.push(now-t-this.off);if(this.lat.length>90)this.lat.shift();if(this.lat.length>10){const q=[...this.lat].sort((a,b)=>a-b),p98=q[Math.min(q.length-1,Math.floor(q.length*0.98))],tgt=clamp(p98+60,NET_DELAY,450);this.target=tgt>this.target?tgt:this.target+(tgt-this.target)*0.02}this.log.push([Math.round(now),t]);if(this.log.length>400)this.log.shift()}
+ sample(now){const b=this.buf;if(!b.length)return null;const step=this.ls?Math.min(now-this.ls,100):0;this.ls=now;this.delay+=clamp(this.target-this.delay,-0.06*step,0.06*step);const tr=now-this.off-this.delay;let i=b.length-1;if(tr>=b[i].t)return{v:b[i].v,ex:Math.min((tr-b[i].t)/1000,0.35)};while(i>0&&b[i-1].t>tr)i--;if(i===0)return{v:b[0].v,ex:0};const a=b[i-1],c=b[i];return{a:a.v,c:c.v,k:(tr-a.t)/((c.t-a.t)||1)}}
  stats(now){const l=this.log.filter(e=>now-e[0]<5000);if(l.length<2)return{rate:l.length/5,mean:0,max:0};let mx=0,sum=0;for(let i=1;i<l.length;i++){const g=l[i][0]-l[i-1][0];sum+=g;if(g>mx)mx=g}return{rate:l.length/5,mean:sum/(l.length-1),max:mx}}}
 // position + facing from a track sample of player-state arrays
 function poseFrom(sm,out){if(!sm)return null;if(sm.a){const a=sm.a,c=sm.c,k=sm.k;out.x=a[0]+(c[0]-a[0])*k;out.y=a[1]+(c[1]-a[1])*k;out.z=a[2]+(c[2]-a[2])*k;out.yaw=lerpAng(a[3],c[3],k);out.s=c}else{const v=sm.v,e=sm.ex,sp=v[9]??0;out.x=v[0]+Math.sin(v[3])*sp*e;out.y=v[1]+(v[5]??0)*e;out.z=v[2]+Math.cos(v[3])*sp*e;out.yaw=v[3];out.s=v}return out}
@@ -658,7 +659,7 @@ function snapshot(){const B=W.bird;return{t:Math.round(performance.now()),got:[.
  b:B?[B.state,r2(B.pos.x),r2(B.pos.y),r2(B.pos.z),r2(B.s.m.position.x),r2(B.s.m.position.y),r2(B.s.m.position.z),B.s.carried?1:0]:null,
  ai:activeMates().map(m=>{const p=m.w.root.position;return[r2(p.x),r2(p.y),r2(p.z),r2(m.yaw)]})}}
 function applySnapshot(q){
- if(!q)return;const before=[prog.seeds.size,prog.statue,prog.revived].join();
+ if(!q)return;if(q.t&&q.t<=NET.lastQt)return;NET.lastQt=q.t||NET.lastQt;const before=[prog.seeds.size,prog.statue,prog.revived].join();
  for(const id of q.raised||[])if(!raised.has(id))raiseGround(id);
  prog.seeds=new Set(q.got);prog.released=new Set(q.rel);prog.opened=new Set(q.open);prog.statue=!!q.statue;prog.revived=!!q.revived;prog.last=q.last;
  for(const s of W.seeds){if(prog.seeds.has(s.id)&&!s.got){seedVisual(s);audio.seed()}if(prog.released.has(s.id)&&!s.released)releaseSeed(s,true)}
@@ -683,6 +684,7 @@ function rebuildWorld(){buildTerrain();buildObjectsKeepState();applyLife();rende
 function receiveLevel(l){if(!l||!Array.isArray(l.ground)||!Array.isArray(l.objects))return;level=l;if(ed.on)return;rebuildWorld()}
 // host side
 function onClientConn(conn){
+ if(conn.metadata&&conn.metadata.fast){const id=conn.metadata.id;conn.on('open',()=>{if(NET.conns.has(id))NET.fast.set(id,conn);else conn.close()});conn.on('data',d=>{const r=NET.remote.get(id);if(d&&d.t==='st'&&validState(d.s)&&r){r.s=d.s;r.t=performance.now();(r.tr||(r.tr=new Track())).push(d.s[10],d.s,r.t)}});const off=()=>{if(NET.fast.get(id)===conn)NET.fast.delete(id)};conn.on('close',off);conn.on('error',off);return}
  conn.on('open',()=>{if(NET.conns.size>=3){try{conn.send({t:'full'})}catch{}setTimeout(()=>conn.close(),400);return}const used=new Set([0,...NET.remote.keys()]);let id=1;while(used.has(id))id++;conn._id=id;NET.conns.set(id,conn);NET.remote.set(id,{s:null,t:0});recolor();netInfo();
   try{conn.send({t:'wel',id,level,q:snapshot(),pen:NET.pen,code:NET.code})}catch{}fx('hint',`${COLOR_NAMES[id%4]} witch joined the world.`,3000)});
  conn.on('data',d=>{if(!d||typeof d!=='object'||conn._id==null)return;const id=conn._id,r=NET.remote.get(id);
@@ -692,20 +694,20 @@ function onClientConn(conn){
   else if(d.t==='pen?'){if(NET.pen==null||NET.pen===id)NET.pen=id;netSend({t:'pen',id:NET.pen});netInfo()}
   else if(d.t==='penOff'){if(NET.pen===id){NET.pen=null;netSend({t:'pen',id:null});netInfo()}}
   else if(d.t==='lvl'&&NET.pen===id){receiveLevel(d.level);netSend({t:'lvl',level:d.level},id);scheduleCloudSave()}});
- const drop=()=>{if(conn._id==null||!NET.conns.has(conn._id))return;const id=conn._id;NET.conns.delete(id);dropRemote(id);if(NET.pen===id){NET.pen=null;netSend({t:'pen',id:null})}netInfo()};
+ const drop=()=>{if(conn._id==null||!NET.conns.has(conn._id))return;const id=conn._id;NET.conns.delete(id);const fc=NET.fast.get(id);if(fc){NET.fast.delete(id);try{fc.close()}catch{}}dropRemote(id);if(NET.pen===id){NET.pen=null;netSend({t:'pen',id:null})}netInfo()};
  conn.on('close',drop);conn.on('error',drop);
 }
 // client side
 function onHostData(d){
  if(!d||typeof d!=='object')return;
- if(d.t==='wel'){NET.myId=d.id;NET.pen=d.pen;level=d.level;loadProg(null);startGame('world');applySnapshot(d.q);recolor();netInfo();hint(`You joined world ${NET.code}.`,3500)}
+ if(d.t==='wel'){NET.myId=d.id;NET.pen=d.pen;level=d.level;NET.lastQt=0;try{const f=NET.peer.connect(PREFIX+NET.code,{reliable:false,serialization:'json',metadata:{fast:1,id:d.id}});f.on('open',()=>{NET.fastConn=f;netStatsRender()});f.on('data',onHostData);f.on('close',()=>{if(NET.fastConn===f)NET.fastConn=null})}catch{}loadProg(null);startGame('world');applySnapshot(d.q);recolor();netInfo();hint(`You joined world ${NET.code}.`,3500)}
  else if(d.t==='full')leaveWorld('That world already has four witches.');
  else if(d.t==='ss'){const now=performance.now(),seen=new Set();for(const a of d.p||[]){if(!Array.isArray(a))continue;const id=a[0];if(id===NET.myId)continue;const s=a.slice(1);if(!validState(s))continue;seen.add(id);if(!NET.remote.has(id)){NET.remote.set(id,{s:null,t:0});recolor()}const r=NET.remote.get(id);r.s=s;r.t=now;(r.tr||(r.tr=new Track())).push(s[10],s,now)}for(const id of [...NET.remote.keys()])if(!seen.has(id))dropRemote(id);applySnapshot(d.q);netInfo()}
  else if(d.t==='ev'){if(d.k==='say')say(d.a,d.b==='end'?showEnd:null);else if(d.k==='flash')flash(d.a,d.b);else if(d.k==='hint')hint(d.a,d.b);else if(d.k==='sfx'&&audio[d.a])audio[d.a]()}
  else if(d.t==='pen'){NET.pen=d.id;if(NET.wantPen){NET.wantPen=false;if(d.id===NET.myId)openEditorNow();else hint(`${witchName(d.id)} is editing right now.`,3500)}netInfo()}
  else if(d.t==='lvl')receiveLevel(d.level);
 }
-function netTick(dt){NET.acc+=dt;if(NET.acc>0.3)NET.acc=0.066;if(NET.role==='host'&&NET.acc>=0.066){NET.acc-=0.066;const p=[[NET.myId,...myState()]];for(const [id,r] of NET.remote)if(r.s)p.push([id,...r.s]);netSend({t:'ss',p,q:snapshot()})}else if(NET.role==='client'&&NET.acc>=0.05){NET.acc-=0.05;netSend({t:'st',s:myState()})}}
+function netTick(dt){NET.acc+=dt;if(NET.acc>0.3)NET.acc=0.066;if(NET.role==='host'&&NET.acc>=0.066){NET.acc-=0.066;const p=[[NET.myId,...myState()]];for(const [id,r] of NET.remote)if(r.s)p.push([id,...r.s]);netSendFast({t:'ss',p,q:snapshot()})}else if(NET.role==='client'&&NET.acc>=0.05){NET.acc-=0.05;netSendFast({t:'st',s:myState()})}}
 function clientTick(){const B=W.bird;if(B&&NET.birdTr){const sm=NET.birdTr.sample(performance.now());if(sm){const v=sm.a?[0,1,2].map(j=>sm.a[j]+(sm.c[j]-sm.a[j])*sm.k):sm.v;B.pos.set(v[0],v[1],v[2]);B.m.position.copy(B.pos);B.m.rotation.y+=0.03;if(B.s.carried&&B.state!=='nest')B.s.m.position.set(v[0],v[1]-1,v[2])}}for(const sd of W.seeds){if(sd.got||!sd.released||sd.carried||sd.asked)continue;if(Math.hypot(me.x-sd.m.position.x,me.y-sd.m.position.y,me.z-sd.m.position.z)<3){sd.asked=true;netSend({t:'col',id:sd.id});setTimeout(()=>sd.asked=false,1500)}}}
 // opening a world: whoever opens a code first hosts it; later arrivals join that host
 function openWorld(code,create){
@@ -735,7 +737,7 @@ function joinWorld(code){
  setTimeout(()=>{if(NET.role==='client'&&mode==='menu')failOpen('Could not reach that world. Try again.')},15000);
 }
 function failOpen(msg){leavePeer();NET.role='solo';setMenuBusy(false);netStatus(msg)}
-function leavePeer(){for(const c of NET.conns.values())try{c.close()}catch{}NET.conns.clear();try{NET.hostConn&&NET.hostConn.close()}catch{}NET.hostConn=null;try{NET.peer&&NET.peer.destroy()}catch{}NET.peer=null;for(const id of [...NET.remote.keys()])dropRemote(id);NET.pen=null;NET.wantPen=false;NET.saved=0}
+function leavePeer(){for(const c of NET.conns.values())try{c.close()}catch{}NET.conns.clear();try{NET.hostConn&&NET.hostConn.close()}catch{}NET.hostConn=null;try{NET.peer&&NET.peer.destroy()}catch{}NET.peer=null;for(const id of [...NET.remote.keys()])dropRemote(id);NET.pen=null;NET.wantPen=false;NET.saved=0;for(const c of NET.fast.values())try{c.close()}catch{}NET.fast.clear();try{NET.fastConn&&NET.fastConn.close()}catch{}NET.fastConn=null;NET.lastQt=0}
 function leaveWorld(msg){const wasHost=NET.role==='host';if(wasHost&&cloudCfg()){clearTimeout(cloudTimer);cloudSave(NET.code).catch(()=>{})}NET.role='solo';leavePeer();level=store.get('level',null)||defaultLevel();if(level.version!==2)level=defaultLevel();NET.myId=0;recolor();showMenu();setMenuBusy(false);netStatus(msg||'');netInfo()}
 function setMenuBusy(b){for(const id of ['openWorldBtn','createWorldBtn','newBtn','contBtn'])$(id).disabled=b}
 
@@ -762,7 +764,7 @@ function startGame(kind,from){
 function showMenu(){mode='menu';for(const s of ['hud','editor','endScreen'])$(s).classList.add('hidden');ed.on=false;$('menu').classList.remove('hidden');$('dlg').classList.add('hidden');dlg.active=false;$('contBtn').classList.toggle('hidden',!store.get('save',null));mine.root.visible=false;mates.forEach(m=>m.w.root.visible=false);canvas.style.filter='';raised.clear();buildTerrain();buildObjects()}
 $('newBtn').onclick=()=>startGame('new');
 $('netBtn').onclick=()=>{$('netStats').classList.toggle('hidden');netStatsRender()};setInterval(netStatsRender,1000);
-$('netCopy').onclick=()=>{const log={role:NET.role,delay:NET_DELAY,players:[...NET.remote].map(([id,r])=>({id,samples:r.tr?r.tr.log.slice(-300):[]}))};const t=JSON.stringify(log);(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>hint('Network log copied. Paste it into the chat.',3000)).catch(()=>hint('Could not copy automatically.',3000))};
+$('netCopy').onclick=()=>{const log={role:NET.role,fast:!!(NET.fastConn||NET.fast.size),delays:[...NET.remote].map(([id,r])=>r.tr?Math.round(r.tr.delay):0),players:[...NET.remote].map(([id,r])=>({id,samples:r.tr?r.tr.log.slice(-300):[]}))};const t=JSON.stringify(log);(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>hint('Network log copied. Paste it into the chat.',3000)).catch(()=>hint('Could not copy automatically.',3000))};
 $('openWorldBtn').onclick=()=>openWorld($('worldCode').value,false);
 $('worldCode').addEventListener('input',e=>{e.target.value=e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'')});
 $('worldCode').addEventListener('keydown',e=>{if(e.key==='Enter')$('openWorldBtn').click()});
