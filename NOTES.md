@@ -21,16 +21,23 @@ Both games are single self-contained HTML files. External code is loaded from CD
 
 Working preference: before adding anything, ask what purpose it serves. Keep replies to the designer in English, concise, mobile-friendly.
 
+## Area pattern (applies to every area and level)
+
+Every area is built on this pattern, so it returns in every level:
+
+- **One great tree per area.** Reviving it brings the colour back to that area. Trees tell more of the story and, besides the colour, bring environment changes spread across the area.
+- **Stone witches** are the steps toward a tree. Each tree has a **list of witches** that must be awake. Waking a witch spends the wind seeds she needs; players choose which witch to wake. Her reward is a **skill** or a **landscape change**; her landscape changes are fairly big but local.
+- **Quest indicator:** above each tree hangs one **void cloud per required witch**. Waking a witch sends a **wind hex spark** to the tree that takes the place of her cloud, so the tree shows how many witches are still missing.
+- **Story again:** each tree has a speech bubble to interact with, so players can hear its story again.
+- **Highlights belong to everyone** (rule 4): a witch wakes and a tree revives only when every player has gathered there.
+
+Engine support (2026-11-29): built are trees with a witch list, void clouds and sparks, the Listen button, gathering at statues and crowns, seed spending, and witch landscape changes (`raises`). Colour, music and fog already return with progress, but for the whole world at once (grey filter, music layers, fog distance; full once every tree is revived; only the tree crowns turn green one by one). Not supported yet, for any level: making that return **local to the tree's area**, witch skill rewards, and a tree's spread-out environment changes.
+
 ## Story and world
 
 - The curse is **stillness**: the wind has died, the world turns grey and silent. Colour and music layers return as the wind comes back.
 - Four witches are formed from the grove's light by **the Storyteller** (a great tree). In single player, three are computer-controlled.
 - **Stone witches** are predecessors who fell where the wind failed; waking one is a story beat and changes the land.
-- **Area structure (design ideas, 2026-11-29). Built: trees with a witch list, void clouds and sparks, the Listen button, all players gathering at the crown. Not built yet: colour per area (colour still rises for the whole world and is full once every tree is revived), witch skill rewards, a tree's spread-out environment changes.**
-  - **One great tree per area.** Reviving it brings the colour back to that area. Trees tell more of the story and, besides the colour, bring environment changes spread across the area.
-  - **Stone witches** are the steps toward a tree. Each tree has a **list of witches** that must be awake. A witch's reward is a **skill** or a **landscape change**; her landscape changes are fairly big but local.
-  - **Quest indicator:** above each tree hangs one **void cloud per required witch**. Waking a witch gives a **wind hex spark** that flies to the tree and takes the place of her cloud, so the tree shows how many witches are still missing.
-  - **Story again:** each tree has a speech bubble to interact with, so players can hear its story again.
 - Long-term goal: the highest island (later chapters). Planned regions: Meadow downs (sheep-like animals: obstacle, grazing reshapes ground, bounce), Whisper forest. Birds marking/making streams, leaf throw and streams are saved for later regions.
 
 ## Chapter one: the Storyteller grove (default level)
