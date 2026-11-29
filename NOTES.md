@@ -54,7 +54,7 @@ One `<script type="module">`, organised in marked sections (`// ================
 | --- | --- |
 | SOUND | Web Audio synth: 4 music layers (pad, bass, arpeggio, sparkle) unlocked by progress, wind noise by speed, SFX (`audio.seed()`, `zone`, `bonk`, `screech`, `wake`, `revive`). No audio files. |
 | LEVEL DATA | `defaultLevel()` builds the grove; `level` is the live level (format below). |
-| GROUND | Terrain is sampled from the level onto a 2 m grid (`sampleGround`, `groundAt`, `isRough`); `VOID` = no ground. `buildTerrain()` makes the flat-shaded mesh. |
+| GROUND | Terrain is sampled per **layer** onto 2 m grids (`sampleGround` → `G.L`, one `{l,H,RG,B}` per layer); `VOID` = no ground. `groundAt(x,z,y)` = the ground something at height y stands on (highest layer whose rock bottom is not above y; without y: top-most). `groundL/underL(l,x,z)` = top / rock bottom of one layer, `isRough(x,z,l)`. `buildTerrain()` makes the flat-shaded mesh and `buildUnderside()` the rock. |
 | WORLD OBJECTS | `buildObjects()` creates meshes, colliders (`W.obs`), seeds, zones, fences, gates, statue, tree, bird from `level.objects`. `buildObjectsKeepState()` rebuilds after edits/terrain changes without losing progress. |
 | FLIGHT MODEL | `physics(dt, input)`; constants in `P` (see below). |
 | STORY, QUESTS | `prog` (progress), `questTick` (host/solo only), `fx()` = effect shown locally and broadcast to everyone, `collect`, `releaseSeed`, `openGate`, `raiseGround`, `wakeStatue`, `revive`. `players()` lists every real witch. |
@@ -63,7 +63,7 @@ One `<script type="module">`, organised in marked sections (`// ================
 | ONLINE WORLDS | Firestore over plain REST (`cloudLoad`, `cloudSave`, `scheduleCloudSave`). Config in `const FIREBASE`. |
 | SHARED-WORLD SESSION | PeerJS networking, snapshots, interpolation (`Track`), editor pen, join/host logic. |
 | GAME FLOW | `startGame(kind)` with kind `new`, `continue`, `edit` (test play from editor, no saving), `world` (shared world). `showMenu`, `respawn`. |
-| EDITOR | Top-down 2D canvas editor (`ed`), toolbar groups Ground/Objects/Quest, properties panel, undo, purpose map, level file import/export. |
+| EDITOR | Top-down 2D canvas editor (`ed`), toolbar groups Ground/Objects/Quest, **layer picker** (▼ name ▲; tap the name for the layer's base height; layers above hidden, below dimmed, new items go on the shown layer, items have a `layer` field), properties panel, undo, purpose map, level file import/export. |
 | LOOP | `frame()`: physics, quests or client tick, companions, remote witches, net tick, camera, render. |
 
 ### Flight model (`P`)
@@ -75,10 +75,13 @@ Controls: keyboard A/D steer, W push (accelerate/dive), S pull (take off/climb/b
 ### Level format (version 2)
 
 ```
-{ version: 2, name, spawn: {x, z, yaw°},
+{ version: 2, name, spawn: {x, z, yaw°, layer?},
+  layers: { "1": {base: 45}, ... },   // optional: base height per layer
   ground: [ ...areas, applied in order; later ones act on earlier ones ],
   objects: [ ... ] }
 ```
+
+**Layers** (floating islands): every area, object and the spawn may have `layer` (0 = base ground, default; 1–9 = islands). Each layer is its own ground: shapers only act on areas of their layer, heights count from the layer's `base`, objects sit on their layer's ground. Witches fly under islands (the rock is solid), land on whichever ground is below them, and zones count only witches standing on the zone's layer. Computer witches still move by scripted easing and may pass through islands.
 
 Ground **base areas** decide where ground exists (top-most wins): `circle {x,z,r,h}`, `rect` = slope `{x,z,w,l,rot°,h0,h1}` (h0 at the back, h1 at the front along `rot`), `path` = walkway `{w, pts:[[x,z,h],...]}`. Flags: `rough`, `hidden` (until raised by a statue or zone), `id`, `tags` (purposes).
 

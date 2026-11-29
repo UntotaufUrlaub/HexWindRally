@@ -334,63 +334,71 @@ function shape(a,g,rough,x,z){
  if(w>=0.5&&a.rough==='rough')rough=1;else if(w>=0.5&&a.rough==='smooth')rough=0;
  return[n,rough];
 }
-function evalGround(x,z){let h=VOID,rough=0;for(const a of level.ground){if(!areaOn(a))continue;if(SHAPERS.includes(a.shape)){const r=shape(a,h,rough,x,z);if(r){h=r[0];rough=r[1]}continue}const v=areaH(a,x,z);if(v!==null){h=v;rough=a.rough?1:0}}return[h,rough]}
+// ground layers: layer 0 is the base ground, 1, 2… are floating islands. Each layer is its own height grid; heights count from the layer's base
+const lay=o=>(o&&o.layer)||0,baseOf=l=>(level.layers&&level.layers[l]&&level.layers[l].base)||0;
+function evalGround(x,z,l=0){let h=VOID,rough=0;for(const a of level.ground){if(lay(a)!==l||!areaOn(a))continue;if(SHAPERS.includes(a.shape)){const r=shape(a,h,rough,x,z);if(r){h=r[0];rough=r[1]}continue}const v=areaH(a,x,z);if(v!==null){h=v;rough=a.rough?1:0}}return[h,rough]}
 function areaHit(a,x,z){if(a.shape==='hill')return Math.hypot(x-a.x,z-a.z)<a.r;if(a.shape==='ridge')return ridgeNear(a,x,z)[0]<a.w/2+(a.side??2);return areaH(a,x,z)!==null}
 function areaBox(a){if(a.shape==='circle'||a.shape==='hill')return[a.x-a.r,a.z-a.r,a.x+a.r,a.z+a.r];if(a.shape==='ridge'){const xs=a.pts.map(p=>p[0]),zs=a.pts.map(p=>p[1]),e=a.w/2+(a.side??2);return[Math.min(...xs)-e,Math.min(...zs)-e,Math.max(...xs)+e,Math.max(...zs)+e]}if(a.shape==='rect'){const e=Math.hypot(a.w,a.l)/2;return[a.x-e,a.z-e,a.x+e,a.z+e]}const xs=a.pts.map(p=>p[0]),zs=a.pts.map(p=>p[1]);return[Math.min(...xs)-a.w,Math.min(...zs)-a.w,Math.max(...xs)+a.w,Math.max(...zs)+a.w]}
-let G={X0:0,Z0:0,NX:1,NZ:1,NVX:2,H:new Float32Array(4).fill(VOID),RG:new Uint8Array(4)};
+let G={X0:0,Z0:0,NX:1,NZ:1,NVX:2,L:[]};
 function sampleGround(){
  let x0=1e9,z0=1e9,x1=-1e9,z1=-1e9;for(const a of level.ground){const b=areaBox(a);x0=Math.min(x0,b[0]);z0=Math.min(z0,b[1]);x1=Math.max(x1,b[2]);z1=Math.max(z1,b[3])}
  if(x0>x1){x0=-10;z0=-10;x1=10;z1=10}
  x0=Math.floor(x0/CELL)*CELL-CELL*2;z0=Math.floor(z0/CELL)*CELL-CELL*2;const NX=Math.ceil((x1-x0)/CELL)+3,NZ=Math.ceil((z1-z0)/CELL)+3,NVX=NX+1;
- const H=new Float32Array(NVX*(NZ+1)),RG=new Uint8Array(NVX*(NZ+1));
- for(let iz=0;iz<=NZ;iz++)for(let ix=0;ix<=NX;ix++){const [h,r]=evalGround(x0+ix*CELL,z0+iz*CELL);H[iz*NVX+ix]=h;RG[iz*NVX+ix]=r}
- G={X0:x0,Z0:z0,NX,NZ,NVX,H,RG};
+ const L=[];for(const l of [...new Set(level.ground.map(lay))].sort((a,b)=>a-b)){const H=new Float32Array(NVX*(NZ+1)),RG=new Uint8Array(NVX*(NZ+1)),b=baseOf(l);
+  for(let iz=0;iz<=NZ;iz++)for(let ix=0;ix<=NX;ix++){const [h,r]=evalGround(x0+ix*CELL,z0+iz*CELL,l);H[iz*NVX+ix]=h===VOID?VOID:h+b;RG[iz*NVX+ix]=r}L.push({l,H,RG,B:null})}
+ G={X0:x0,Z0:z0,NX,NZ,NVX,L};
 }
-function groundAt(x,z){const {X0,Z0,NX,NZ,NVX,H}=G;let fx=(x-X0)/CELL,fz=(z-Z0)/CELL;if(fx<0||fz<0||fx>=NX||fz>=NZ)return VOID;const ix=Math.floor(fx),iz=Math.floor(fz);fx-=ix;fz-=iz;const a=H[iz*NVX+ix],d=H[iz*NVX+ix+1],b=H[(iz+1)*NVX+ix],c=H[(iz+1)*NVX+ix+1];if(a===VOID||b===VOID||c===VOID||d===VOID)return VOID;return fx+fz<=1?a+(d-a)*fx+(b-a)*fz:c+(b-c)*(1-fx)+(d-c)*(1-fz)}
-// height of the island's rock bottom under (x,z); VOID where there is no ground
-function underAt(x,z){if(!G.B||groundAt(x,z)===VOID)return VOID;const {X0,Z0,NVX,B}=G;let fx=(x-X0)/CELL,fz=(z-Z0)/CELL;const ix=Math.floor(fx),iz=Math.floor(fz);fx-=ix;fz-=iz;const a=B[iz*NVX+ix],d=B[iz*NVX+ix+1],b=B[(iz+1)*NVX+ix],c=B[(iz+1)*NVX+ix+1];return fx+fz<=1?a+(d-a)*fx+(b-a)*fz:c+(b-c)*(1-fx)+(d-c)*(1-fz)}
-const UNDER_GAP=0.3; // a witch this far below the rock bottom flies freely under an island
-const belowIsland=(x,z,y)=>{const u=underAt(x,z);return u!==VOID&&y<u-UNDER_GAP};
-function isRough(x,z){const {X0,Z0,NX,NZ,NVX,RG}=G;const ix=clamp(Math.round((x-X0)/CELL),0,NX),iz=clamp(Math.round((z-Z0)/CELL),0,NZ);return RG[iz*NVX+ix]===1}
+function gridAt(A,H,x,z){const {X0,Z0,NX,NZ,NVX}=G;let fx=(x-X0)/CELL,fz=(z-Z0)/CELL;if(fx<0||fz<0||fx>=NX||fz>=NZ)return VOID;const ix=Math.floor(fx),iz=Math.floor(fz);fx-=ix;fz-=iz;const i=iz*NVX+ix;if(H[i]===VOID||H[i+1]===VOID||H[i+NVX]===VOID||H[i+NVX+1]===VOID)return VOID;const a=A[i],d=A[i+1],b=A[i+NVX],c=A[i+NVX+1];return fx+fz<=1?a+(d-a)*fx+(b-a)*fz:c+(b-c)*(1-fx)+(d-c)*(1-fz)}
+const layerGrid=l=>G.L.find(g=>g.l===l);
+function groundL(l,x,z){const g=layerGrid(l);return g?gridAt(g.H,g.H,x,z):VOID} // top of one layer
+function underL(l,x,z){const g=layerGrid(l);return g&&g.B?gridAt(g.B,g.H,x,z):VOID} // rock bottom of one layer
+const UNDER_GAP=0.3; // a witch this far below an island's rock bottom flies freely under it
+let surfL=-1; // layer of the last groundAt hit
+// the ground something at height y stands on or falls toward: the highest layer whose rock bottom is not above y. Without y: the top-most ground
+function groundAt(x,z,y=Infinity){let best=VOID;surfL=-1;for(const g of G.L){const h=gridAt(g.H,g.H,x,z);if(h===VOID||h<=best)continue;if(y!==Infinity&&g.B&&y<gridAt(g.B,g.H,x,z)-UNDER_GAP)continue;best=h;surfL=g.l}return best}
+function isRough(x,z,l=0){const g=layerGrid(l);if(!g)return false;const {X0,Z0,NX,NZ,NVX}=G;const ix=clamp(Math.round((x-X0)/CELL),0,NX),iz=clamp(Math.round((z-Z0)/CELL),0,NZ);return g.RG[iz*NVX+ix]===1}
 const L=c=>new THREE.MeshLambertMaterial({color:c,flatShading:true});
 let terrainMesh=null;const terrainMat=new THREE.MeshLambertMaterial({vertexColors:true});
 function buildTerrain(){
- sampleGround();const {X0,Z0,NX,NZ,NVX,H,RG}=G;
- const pos=new Float32Array(NX*NZ*18),col=new Float32Array(NX*NZ*18);let p=0,q=0;
+ sampleGround();const {X0,Z0,NX,NZ,NVX}=G;
+ const pos=new Float32Array(NX*NZ*18*Math.max(1,G.L.length)),col=new Float32Array(pos.length);let p=0,q=0;
  const cSmooth=new THREE.Color('#5f9a4e'),cLow=new THREE.Color('#3b5a43'),cRough=new THREE.Color('#6d7449'),cRock=new THREE.Color('#77707f'),t=new THREE.Color();let s=7;const R=()=>{s=(s*16807)%2147483647;return s/2147483647};
+ for(const {H,RG} of G.L){
  const tri=(a,b,c)=>{if(H[a]===VOID||H[b]===VOID||H[c]===VOID)return;let hy=0,mn=1e9,mx=-1e9,rg=0;for(const i of [a,b,c]){pos[p++]=X0+(i%NVX)*CELL;pos[p++]=H[i];pos[p++]=Z0+Math.floor(i/NVX)*CELL;hy+=H[i]/3;mn=Math.min(mn,H[i]);mx=Math.max(mx,H[i]);rg+=RG[i]}
   if((mx-mn)/CELL>1.1)t.copy(cRock);else if(rg>=2)t.copy(cRough);else t.copy(cLow).lerp(cSmooth,clamp((hy+10)/30,0,1));
   t.multiplyScalar(0.92+R()*0.14);for(let k=0;k<3;k++){col[q++]=t.r;col[q++]=t.g;col[q++]=t.b}};
- for(let iz=0;iz<NZ;iz++)for(let ix=0;ix<NX;ix++){const a=iz*NVX+ix,b=a+NVX,d=a+1,c=b+1;tri(a,b,d);tri(b,c,d)}
+ for(let iz=0;iz<NZ;iz++)for(let ix=0;ix<NX;ix++){const a=iz*NVX+ix,b=a+NVX,d=a+1,c=b+1;tri(a,b,d);tri(b,c,d)}}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos.slice(0,p),3));g.setAttribute('color',new THREE.BufferAttribute(col.slice(0,q),3));g.computeVertexNormals();
  if(terrainMesh){scene.remove(terrainMesh);terrainMesh.geometry.dispose()}terrainMesh=new THREE.Mesh(g,terrainMat);scene.add(terrainMesh);
  buildUnderside();
 }
-// island undersides: brown rock below every edge of ground, thin at the rim, deeper toward the middle (look only, no collision)
+// island undersides: brown rock below every edge of ground, thin at the rim, deeper toward the middle; solid in flight
 const UNDER={RIM:1.5,K:3.2,MAX:45};let underMesh=null;const underMat=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
 function buildUnderside(){
- const {X0,Z0,NX,NZ,NVX,H}=G,N=NVX*(NZ+1),on=i=>H[i]!==VOID,D=new Float32Array(N),RH=new Float32Array(N),S=Math.SQRT2;
+ const pos=[],col=[];let s=11;const R=()=>{s=(s*16807)%2147483647;return s/2147483647};
+ for(const gr of G.L)gr.B=underside(gr.H,pos,col,R);
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(pos),3));g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(col),3));g.computeVertexNormals();
+ if(underMesh){scene.remove(underMesh);underMesh.geometry.dispose()}underMesh=new THREE.Mesh(g,underMat);scene.add(underMesh);
+}
+function underside(H,pos,col,R){
+ const {X0,Z0,NX,NZ,NVX}=G,N=NVX*(NZ+1),on=i=>H[i]!==VOID,D=new Float32Array(N),RH=new Float32Array(N),S=Math.SQRT2;
  const nb8=[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
  for(let i=0;i<N;i++){if(!on(i))continue;const ix=i%NVX,iz=Math.floor(i/NVX);let rim=false;for(const [dx,dz] of nb8){const x=ix+dx,z=iz+dz;if(x<0||z<0||x>NX||z>NZ||!on(z*NVX+x)){rim=true;break}}D[i]=rim?1:1e9;RH[i]=H[i]}
  // distance (cells) to the island's rim and the rim height there: two-pass chamfer; the underside hangs from the rim, not from hills on top
  const pass=(i0,i1,st,nb)=>{for(let i=i0;i!==i1;i+=st){if(!on(i))continue;const ix=i%NVX,iz=Math.floor(i/NVX);for(const [dx,dz,w] of nb){const x=ix+dx,z=iz+dz;if(x<0||z<0||x>NX||z>NZ)continue;const j=z*NVX+x;if(on(j)&&D[j]+w<D[i]){D[i]=D[j]+w;RH[i]=RH[j]}}}};
  pass(0,N,1,[[-1,0,1],[0,-1,1],[-1,-1,S],[1,-1,S]]);pass(N-1,-1,-1,[[1,0,1],[0,1,1],[1,1,S],[-1,1,S]]);
- let s=11;const R=()=>{s=(s*16807)%2147483647;return s/2147483647};
  let B=new Float32Array(N);for(let i=0;i<N;i++)if(on(i)){const dm=(D[i]-1)*CELL;B[i]=Math.min(H[i],RH[i])-UNDER.RIM-Math.min(UNDER.MAX,UNDER.K*Math.sqrt(Math.max(0,dm)))}
  for(let k=0;k<4;k++){const B2=B.slice();for(let i=0;i<N;i++){if(!on(i)||D[i]<=1)continue;let t=B[i],n=1;for(const j of [i-1,i+1,i-NVX,i+NVX])if(j>=0&&j<N&&on(j)){t+=B[j];n++}B2[i]=t/n}B=B2} // blend like the top surface
  for(let i=0;i<N;i++)if(on(i)){if(D[i]>1)B[i]+=(R()-0.5)*0.9;B[i]=Math.min(B[i],H[i]-UNDER.RIM)}
- G.B=B;
- const pos=[],col=[],cTop=new THREE.Color('#7a5638'),cDeep=new THREE.Color('#3e2a22'),t=new THREE.Color(),edges=new Map();
+ const cTop=new THREE.Color('#7a5638'),cDeep=new THREE.Color('#3e2a22'),t=new THREE.Color(),edges=new Map();
  const vx=i=>X0+(i%NVX)*CELL,vz=i=>Z0+Math.floor(i/NVX)*CELL;
  const face=(P,dep)=>{t.copy(cTop).lerp(cDeep,clamp(dep/18,0,1)).multiplyScalar(0.88+R()*0.2);for(const v of P){pos.push(v[0],v[1],v[2]);col.push(t.r,t.g,t.b)}};
  const tri=(a,b,c)=>{if(!on(a)||!on(b)||!on(c))return;face([[vx(a),B[a],vz(a)],[vx(c),B[c],vz(c)],[vx(b),B[b],vz(b)]],(H[a]+H[b]+H[c]-B[a]-B[b]-B[c])/3);
   for(const [u,v] of [[a,b],[b,c],[c,a]]){const k=u<v?u+','+v:v+','+u;edges.set(k,edges.has(k)?null:[u,v])}};
  for(let iz=0;iz<NZ;iz++)for(let ix=0;ix<NX;ix++){const a=iz*NVX+ix,b=a+NVX,d=a+1,c=b+1;tri(a,b,d);tri(b,c,d)}
  for(const e of edges.values()){if(!e)continue;const [u,v]=e,dep=UNDER.RIM;face([[vx(u),H[u],vz(u)],[vx(v),H[v],vz(v)],[vx(v),B[v],vz(v)]],dep);face([[vx(u),H[u],vz(u)],[vx(v),B[v],vz(v)],[vx(u),B[u],vz(u)]],dep)} // rim wall
- const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(pos),3));g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(col),3));g.computeVertexNormals();
- if(underMesh){scene.remove(underMesh);underMesh.geometry.dispose()}underMesh=new THREE.Mesh(g,underMat);scene.add(underMesh);
+ return B;
 }
-
 // ================= WORLD OBJECTS FROM LEVEL DATA
 const world=new THREE.Group();scene.add(world);
 const W={obs:[],seeds:[],zones:[],fences:[],gates:[],tree:null,statue:null,bird:null,nests:{}};
@@ -398,18 +406,19 @@ const byId=id=>level.objects.find(o=>o.id===id)||level.ground.find(a=>a.id===id)
 const birdGeo=new THREE.BufferGeometry();birdGeo.setAttribute('position',new THREE.BufferAttribute(new Float32Array([0,0,0.5,-1.2,0,-0.3,0,0,-0.2,0,0,0.5,0,0,-0.2,1.2,0,-0.3]),3));birdGeo.computeVertexNormals();
 const seedGeo=new THREE.OctahedronGeometry(0.7,0),seedMat=new THREE.MeshBasicMaterial({color:'#ffd27a'}),haloMat=new THREE.MeshBasicMaterial({color:'#ffd27a',transparent:true,opacity:0.18,depthWrite:false});
 const crownMat=L('#7d8a76'),stoneMat=L('#8f8b98');
-function gy(x,z,fallback=0){const g=groundAt(x,z);return g===VOID?fallback:g}
+function gy(x,z,fallback=0,l){const g=l===undefined?groundAt(x,z):groundL(l,x,z);return g===VOID?fallback:g} // top-most ground, or the ground of layer l
+const gyB=(x,z,y,fallback)=>{const g=groundAt(x,z,y);return g===VOID?fallback:g}; // the ground below height y
 function buildObjects(){
  world.clear();W.obs=[];W.seeds=[];W.zones=[];W.fences=[];W.gates=[];W.tree=null;W.statue=null;W.bird=null;W.nests={};
  const rocks=level.objects.filter(o=>o.type==='rock');
  if(rocks.length){const im=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),L('#8a8496'),rocks.length);const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),v=new THREE.Vector3(),sc=new THREE.Vector3();
-  rocks.forEach((o,i)=>{const b=gy(o.x,o.z);m4.compose(v.set(o.x,b+o.r*0.3,o.z),q.setFromAxisAngle(sc.set(0.3,1,0.2).normalize(),i*1.7),sc.set(o.r,o.r*0.8,o.r));im.setMatrixAt(i,m4);W.obs.push({x:o.x,z:o.z,r:o.r*0.9,base:b-0.5,h:o.r*1.3})});world.add(im)}
+  rocks.forEach((o,i)=>{const b=gy(o.x,o.z,0,lay(o));m4.compose(v.set(o.x,b+o.r*0.3,o.z),q.setFromAxisAngle(sc.set(0.3,1,0.2).normalize(),i*1.7),sc.set(o.r,o.r*0.8,o.r));im.setMatrixAt(i,m4);W.obs.push({x:o.x,z:o.z,r:o.r*0.9,base:b-0.5,h:o.r*1.3})});world.add(im)}
  for(const o of level.objects){
-  const b=gy(o.x,o.z);
+  const b=gy(o.x,o.z,0,lay(o));
   if(o.type==='tree'){const g=new THREE.Group();g.add(new THREE.Mesh(new THREE.CylinderGeometry(3.6,4.6,19,9).translate(0,9.5,0),L('#6b4a33')));
    [[0,24,0,9],[6,21,4,6],[-6,22,-3,6.5],[3,27,-5,6],[-4,20,6,5.5],[5,20,-6,5]].forEach(([x,y,z,r])=>{const m=new THREE.Mesh(new THREE.IcosahedronGeometry(r,0),crownMat);m.position.set(x,y,z);g.add(m)});
    g.position.set(o.x,b-0.5,o.z);world.add(g);W.obs.push({x:o.x,z:o.z,r:4.6,base:b-1,h:19});W.tree={o,crown:new THREE.Vector3(o.x,b+23.5,o.z),g}}
-  if(o.type==='seed'||o.type==='birdseed'){const m=new THREE.Mesh(seedGeo,seedMat);m.add(new THREE.Mesh(new THREE.SphereGeometry(1.4,10,8),haloMat));const home=new THREE.Vector3(o.x,(o.y??b+1.4),o.z);m.position.copy(home);world.add(m);
+  if(o.type==='seed'||o.type==='birdseed'){const m=new THREE.Mesh(seedGeo,seedMat);m.add(new THREE.Mesh(new THREE.SphereGeometry(1.4,10,8),haloMat));const home=new THREE.Vector3(o.x,(o.y!=null?o.y+baseOf(lay(o)):b+1.4),o.z);m.position.copy(home);world.add(m);
    const cage=o.hidden?new THREE.Mesh(new THREE.IcosahedronGeometry(1.6,0),new THREE.MeshLambertMaterial({color:'#5a4030',flatShading:true,transparent:true,opacity:0.85})):null;if(cage){cage.position.copy(home);world.add(cage)}
    W.seeds.push({o,id:o.id,m,cage,home,got:false,carried:o.type==='birdseed',released:!o.hidden})}
   if(o.type==='zone'){const ring=new THREE.Mesh(new THREE.TorusGeometry(o.r,0.18,6,40).rotateX(Math.PI/2),new THREE.MeshBasicMaterial({color:'#8fd0ff'}));ring.position.set(o.x,b+0.25,o.z);world.add(ring);
@@ -419,7 +428,7 @@ function buildObjects(){
    const n=new THREE.Mesh(new THREE.TorusGeometry(1.1,0.45,5,10).rotateX(Math.PI/2),L('#8a6a3c'));n.position.y=13;g.add(n);g.position.set(o.x,b,o.z);world.add(g);
    W.nests[o.id]={o,top:new THREE.Vector3(o.x,b+13,o.z)};W.obs.push({x:o.x,z:o.z,r:1.3,base:b,h:13,nest:o.id})}
   if(o.type==='fence'){const n=Math.max(8,Math.round(o.r*TAU/1.6)),im=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.15,0.2,2.4,5).translate(0,1.2,0),L('#7a5a3a'),n);const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),v=new THREE.Vector3(),sc=new THREE.Vector3(1,1,1);
-   for(let i=0;i<n;i++){const a=i/n*TAU,x=o.x+Math.cos(a)*o.r,z=o.z+Math.sin(a)*o.r;m4.compose(v.set(x,gy(x,z,b),z),q,sc);im.setMatrixAt(i,m4)}world.add(im);W.fences.push({o,mesh:im,down:false,y:0})}
+   for(let i=0;i<n;i++){const a=i/n*TAU,x=o.x+Math.cos(a)*o.r,z=o.z+Math.sin(a)*o.r;m4.compose(v.set(x,gy(x,z,b,lay(o)),z),q,sc);im.setMatrixAt(i,m4)}world.add(im);W.fences.push({o,mesh:im,down:false,y:0})}
   if(o.type==='gate'){const g=new THREE.Group(),r=o.rot*D2R,wood=L('#6b5a8a');const bar=new THREE.Mesh(new THREE.BoxGeometry(o.w,0.5,0.5),L('#c9a5ff'));bar.position.y=2.4;g.add(bar);[-1,1].forEach(sd=>{const p=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.35,3.4,6).translate(0,1.7,0),wood);p.position.x=sd*o.w/2;g.add(p)});g.position.set(o.x,b,o.z);g.rotation.y=r;world.add(g);W.gates.push({o,bar,open:false})}
   if(o.type==='statue'){const g=new THREE.Group();const add=(geo,y,rx=0)=>{const m=new THREE.Mesh(geo,stoneMat);m.position.y=y;m.rotation.x=rx;g.add(m)};add(new THREE.CylinderGeometry(1.6,1.9,1,8),0.5);add(new THREE.ConeGeometry(1.1,2.6,7),2.3);add(new THREE.SphereGeometry(0.6,7,5),4);add(new THREE.CylinderGeometry(1.1,1.1,0.12,9),4.45);add(new THREE.ConeGeometry(0.6,1.5,7),5.2,-0.25);
    g.position.set(o.x,b,o.z);world.add(g);W.obs.push({x:o.x,z:o.z,r:1.8,base:b,h:6});W.statue={o,g,awake:false}}
@@ -479,8 +488,8 @@ let shake=0;
 function bonk(t){me.stun=me.stunDur=t;me.hitCd=t+0.4;me.speed=-6;shake=0.4;burst(me.x,me.y+1,me.z,yellow,14);audio.bonk();flash('Bonk!',650);try{navigator.vibrate&&navigator.vibrate(80)}catch{}}
 function hitTest(x,y,z){for(const o of W.obs){const dx=x-o.x,dz2=z-o.z,d2=dx*dx+dz2*dz2,R=o.r+0.55;if(d2<R*R&&y>o.base-1&&y<o.base+o.h+0.5)return{o,dx,dz:dz2,d:Math.sqrt(d2),R}}return null}
 function barrierHit(px,pz,x,z,y){
- for(const f of W.fences){if(f.down)continue;const o=f.o,a=Math.hypot(px-o.x,pz-o.z),b=Math.hypot(x-o.x,z-o.z);if((a-o.r)*(b-o.r)<0&&y<gy(o.x,o.z)+3)return true}
- for(const g of W.gates){if(g.open)continue;const o=g.o,r=o.rot*D2R,nx=Math.sin(r),nz=Math.cos(r),s0=(px-o.x)*nx+(pz-o.z)*nz,s1=(x-o.x)*nx+(z-o.z)*nz,ac=(x-o.x)*nz-(z-o.z)*nx;if(s0*s1<0&&Math.abs(ac)<o.w/2+0.5&&y<gy(o.x,o.z)+3.5)return true}
+ for(const f of W.fences){if(f.down)continue;const o=f.o,a=Math.hypot(px-o.x,pz-o.z),b=Math.hypot(x-o.x,z-o.z);if((a-o.r)*(b-o.r)<0&&y<gy(o.x,o.z,0,lay(o))+3)return true}
+ for(const g of W.gates){if(g.open)continue;const o=g.o,r=o.rot*D2R,nx=Math.sin(r),nz=Math.cos(r),s0=(px-o.x)*nx+(pz-o.z)*nz,s1=(x-o.x)*nx+(z-o.z)*nz,ac=(x-o.x)*nz-(z-o.z)*nx;if(s0*s1<0&&Math.abs(ac)<o.w/2+0.5&&y<gy(o.x,o.z,0,lay(o))+3.5)return true}
  return false;
 }
 function physics(dt,inp){
@@ -488,9 +497,9 @@ function physics(dt,inp){
  me.steerS+=(steer-me.steerS)*Math.min(1,dt*8);me.yaw-=me.steerS*(2.8-1.4*clamp(me.speed/30,0,1))*dt;
  if(me.stun>0){me.stun-=dt;me.speed+=(0-me.speed)*Math.min(1,dt*2.5)}
  me.hitCd-=dt;
- let fx=Math.sin(me.yaw),fz=Math.cos(me.yaw);const g0=groundAt(me.x,me.z),px=me.x,pz=me.z;
+ let fx=Math.sin(me.yaw),fz=Math.cos(me.yaw);const g0=groundAt(me.x,me.z,me.y),l0=surfL,px=me.x,pz=me.z;
  if(me.grounded){
-  const rough=isRough(me.x,me.z),gmax=rough?P.GMAX_ROUGH:P.GMAX,ahead=groundAt(me.x+fx*1.5,me.z+fz*1.5),slope=ahead===VOID?0:(ahead-g0)/1.5;
+  const rough=isRough(me.x,me.z,l0),gmax=rough?P.GMAX_ROUGH:P.GMAX,ahead=groundAt(me.x+fx*1.5,me.z+fz*1.5,me.y),slope=ahead===VOID?0:(ahead-g0)/1.5;
   let a=-slope*P.SLOPE;
   if(pull<-0.1){if(me.speed<gmax)a+=P.ACC*(-pull)*(rough?P.ROUGH:1)}else{if(pull>0.1&&me.speed<P.TAKEOFF)a-=P.BRAKE*pull;if(me.speed>0.2)a-=P.FRICT*(rough?2.2:1)}
   if(me.speed>gmax)a-=(me.speed-gmax)*0.8;
@@ -505,20 +514,21 @@ function physics(dt,inp){
  const step=Math.max(Math.abs(me.speed)*dt,1e-4);
  me.x+=fx*me.speed*dt;me.z+=fz*me.speed*dt;
  if(barrierHit(px,pz,me.x,me.z,me.y)){me.x=px;me.z=pz;if(Math.abs(me.speed)>6&&me.hitCd<=0)bonk(0.8);else me.speed=0}
- const ng=groundAt(me.x,me.z);
+ const ng=groundAt(me.x,me.z,me.y);
  if(me.grounded){
   if(ng===VOID||ng-g0<-0.6*step){me.grounded=false;me.vy=Math.max(me.lastRise,-2)}
   else if(ng-g0>1.2*step+0.3){me.x=px;me.z=pz;if(me.speed>12&&me.hitCd<=0)bonk(0.8);else me.speed=0}
   else{const rise=(ng-g0)/dt;me.lastRise+=(rise-me.lastRise)*Math.min(1,dt*20);me.y=ng+P.HOVER;me.vy=0}
  }
  if(!me.grounded){
-  if(ng===VOID||belowIsland(me.x,me.z,me.y))me.vy-=14*dt;
-  const py=me.y,wasUnder=g0===VOID||belowIsland(px,pz,py);me.y+=me.vy*dt;const g=groundAt(me.x,me.z);
-  if(g!==VOID&&me.y<g+P.HOVER&&!belowIsland(me.x,me.z,me.y)){
+  if(ng===VOID)me.vy-=14*dt; // nothing below (also under an island over the void): fall
+  const py=me.y;me.y+=me.vy*dt;const g=groundAt(me.x,me.z,me.y),l=surfL;
+  if(g!==VOID&&me.y<g+P.HOVER){
+   const pt=groundL(l,px,pz),pu=underL(l,px,pz),wasUnder=pt===VOID||py<pu-UNDER_GAP; // where was she relative to this layer a moment ago?
    if(wasUnder&&g-me.y>1){ // hit an island's rock from the side or from below: it is solid
-    if(g0===VOID||belowIsland(px,pz,me.y)){me.x=px;me.z=pz;if(me.speed>12&&me.hitCd<=0)bonk(0.8);else me.speed*=0.3}
-    else{me.y=Math.min(py,underAt(me.x,me.z)-UNDER_GAP-0.01);me.vy=Math.min(me.vy,0)}}
-   else if(g-me.y>2.5&&g0!==VOID&&g-g0>1.2*step+0.3){me.x=px;me.z=pz;me.y=Math.max(me.y,g0+P.HOVER);if(me.speed>12&&me.hitCd<=0)bonk(0.8);else me.speed*=0.3}
+    if(pt===VOID||me.y<pu-UNDER_GAP){me.x=px;me.z=pz;if(me.speed>12&&me.hitCd<=0)bonk(0.8);else me.speed*=0.3}
+    else{me.y=Math.min(py,underL(l,me.x,me.z)-UNDER_GAP-0.01);me.vy=Math.min(me.vy,0)}}
+   else if(g-me.y>2.5&&pt!==VOID&&g-pt>1.2*step+0.3){me.x=px;me.z=pz;me.y=Math.max(me.y,pt+P.HOVER);if(me.speed>12&&me.hitCd<=0)bonk(0.8);else me.speed*=0.3}
    else{me.y=g+P.HOVER;me.grounded=true;me.vy=0;me.lastRise=0}}
   if(me.y>160){me.y=160;me.vy=Math.min(me.vy,0)}
  }
@@ -568,7 +578,7 @@ function restoreWorldState(got,rel){for(const s of W.seeds){if(got.has(s.id)||pr
 function releaseSeed(sd,quiet){if(sd.released&&!quiet)return;sd.released=true;prog.released.add(sd.id);if(sd.cage){sd.cage.visible=false}if(!quiet){burst(sd.home.x,sd.home.y,sd.home.z,gold,30,7);fx('sfx','zone');fx('hint','A wind seed is free! Look for its glow.',4500);persist()}}
 function openGate(g,quiet){if(g.open&&!quiet)return;g.open=true;prog.opened.add(g.o.id);if(!quiet){fx('sfx','zone');fx('flash','The way is open!',1500);persist()}}
 function zoneTrigger(z){const t=z.o.target;if(!t)return;const sd=W.seeds.find(s=>s.id===t);if(sd){releaseSeed(sd);z.done=true;return}const g=W.gates.find(x=>x.o.id===t);if(g){openGate(g);z.done=true;return}const a=level.ground.find(x=>x.id===t);if(a&&a.hidden){raiseGround(t);z.done=true;persist()}}
-function wakeStatue(){prog.statue=true;W.statue.awake=true;persist();burst(W.statue.o.x,gy(W.statue.o.x,W.statue.o.z)+4,W.statue.o.z,gold,40,7);applyLife();renderHud();
+function wakeStatue(){prog.statue=true;W.statue.awake=true;persist();burst(W.statue.o.x,gy(W.statue.o.x,W.statue.o.z,0,lay(W.statue.o))+4,W.statue.o.z,gold,40,7);applyLife();renderHud();
  if(W.statue.o.raises)raiseGround(W.statue.o.raises);
  fx('say',[[WREN,'…wind? I can feel the wind again.'],[WREN,'I fell here when the grove went still. You carried my breath back to me.'],[WREN,'Feel the ground move: I raised a ramp for you. Stand together in the ring beside it, then race down and fly up to the Storyteller.']])}
 function revive(){prog.revived=true;persist();fx('sfx','revive');if(W.tree)burst(W.tree.crown.x,W.tree.crown.y,W.tree.crown.z,gold,80,10);applyLife();renderHud();
@@ -589,7 +599,7 @@ function questTick(dt,now){
  // your own pickups (remote players report theirs)
  for(const sd of W.seeds){if(sd.got||!sd.released||sd.carried)continue;if(Math.hypot(me.x-sd.m.position.x,me.y-sd.m.position.y,me.z-sd.m.position.z)<3)collect(sd)}
  // zones count every witch standing in the ring: players and computer witches
- for(const z of W.zones){let c=0;for(const p of ps)if(inZone(z,p.x,p.z)&&p.g)c++;for(const m of activeMates()){const p=m.w.root.position;if(inZone(z,p.x,p.z)&&p.y<gy(z.o.x,z.o.z)+4)c++}
+ for(const z of W.zones){let c=0;const zy=gy(z.o.x,z.o.z,0,lay(z.o)),onIt=y=>y>zy-1&&y<zy+4;for(const p of ps)if(inZone(z,p.x,p.z)&&p.g&&onIt(p.y))c++;for(const m of activeMates()){const p=m.w.root.position;if(inZone(z,p.x,p.z)&&onIt(p.y))c++}
   z.count=c;const was=z.active;z.active=c>=z.o.need;if(z.active&&!was&&!z.done){fx('sfx','zone');zoneTrigger(z)}}
  for(const f of W.fences){const z=W.zones.find(z=>z.o.target===f.o.id);const want=(z&&z.active)||(W.bird&&W.bird.state!=='nest');if(want!==f.down){f.down=want;if(want)fx('sfx','zone')}}
  birdTick(dt,now);
@@ -639,13 +649,13 @@ function updateMates(dt,now){
  if(dlg.active&&NET.role==='solo'){mates.forEach((m,i)=>{m.w.tilt.position.y=Math.sin(now/450+i)*0.08});return}
  assignRoles();
  activeMates().forEach((m,i)=>{let tx,ty,tz,fast=false;const r=m.w.root.position,ro=m.role;
-  if(ro&&ro.kind==='zone'){const a=ro.slot/Math.max(1,ro.of)*TAU+0.7,rr=Math.min(ro.z.o.r*0.55,2.2);tx=ro.z.o.x+Math.cos(a)*rr;tz=ro.z.o.z+Math.sin(a)*rr;ty=gy(tx,tz)+0.8}
-  else if(ro&&ro.kind==='statue'){const a=i/3*TAU+0.5;tx=W.statue.o.x+Math.cos(a)*5;tz=W.statue.o.z+Math.sin(a)*5;ty=gy(tx,tz)+1.5}
-  else if(ro&&ro.kind==='bonk'){const n=W.bird.nest.o;tx=n.x+2.2;tz=n.z+2.2;ty=gy(n.x,n.z)+3;if(Math.hypot(r.x-tx,r.y-ty,r.z-tz)<1.5){startleBird();m.w.stars.visible=true;setTimeout(()=>m.w.stars.visible=false,900)}}
-  else if(ro&&ro.kind==='run'){const B=W.bird;if(B.state==='dropped'){const D=B.drop;tx=D.x;tz=D.z;ty=D.y;fast=true;if(Math.hypot(r.x-D.x,r.z-D.z)<3&&!B.s.carried)collect(B.s)}else{const z=W.zones.find(z=>z.o.id===B.zone);tx=z?z.o.x:r.x;tz=z?z.o.z:r.z;ty=gy(tx,tz)+0.8}}
-  else{const fx2=Math.sin(me.yaw),fz=Math.cos(me.yaw),rx=-fz,rz=fx2,o=m.off;tx=me.x+rx*o[0]+fx2*o[2];tz=me.z+rz*o[0]+fz*o[2];ty=Math.max(me.y+o[1],gy(tx,tz,me.y)+1.2)}
+  if(ro&&ro.kind==='zone'){const a=ro.slot/Math.max(1,ro.of)*TAU+0.7,rr=Math.min(ro.z.o.r*0.55,2.2);tx=ro.z.o.x+Math.cos(a)*rr;tz=ro.z.o.z+Math.sin(a)*rr;ty=gy(tx,tz,0,lay(ro.z.o))+0.8}
+  else if(ro&&ro.kind==='statue'){const a=i/3*TAU+0.5;tx=W.statue.o.x+Math.cos(a)*5;tz=W.statue.o.z+Math.sin(a)*5;ty=gy(tx,tz,0,lay(W.statue.o))+1.5}
+  else if(ro&&ro.kind==='bonk'){const n=W.bird.nest.o;tx=n.x+2.2;tz=n.z+2.2;ty=gy(n.x,n.z,0,lay(n))+3;if(Math.hypot(r.x-tx,r.y-ty,r.z-tz)<1.5){startleBird();m.w.stars.visible=true;setTimeout(()=>m.w.stars.visible=false,900)}}
+  else if(ro&&ro.kind==='run'){const B=W.bird;if(B.state==='dropped'){const D=B.drop;tx=D.x;tz=D.z;ty=D.y;fast=true;if(Math.hypot(r.x-D.x,r.z-D.z)<3&&!B.s.carried)collect(B.s)}else{const z=W.zones.find(z=>z.o.id===B.zone);tx=z?z.o.x:r.x;tz=z?z.o.z:r.z;ty=gy(tx,tz,0,z?lay(z.o):undefined)+0.8}}
+  else{const fx2=Math.sin(me.yaw),fz=Math.cos(me.yaw),rx=-fz,rz=fx2,o=m.off;tx=me.x+rx*o[0]+fx2*o[2];tz=me.z+rz*o[0]+fz*o[2];ty=Math.max(me.y+o[1],gyB(tx,tz,me.y+1,me.y)+1.2)}
   const d=Math.hypot(tx-r.x,tz-r.z);
-  if(fast){const s=Math.min(1,24*dt/Math.max(d,0.01));r.x+=(tx-r.x)*s;r.z+=(tz-r.z)*s;r.y+=((Math.max(ty,gy(r.x,r.z,ty)+1.5))-r.y)*Math.min(1,dt*4)}
+  if(fast){const s=Math.min(1,24*dt/Math.max(d,0.01));r.x+=(tx-r.x)*s;r.z+=(tz-r.z)*s;r.y+=((Math.max(ty,gyB(r.x,r.z,ty,ty)+1.5))-r.y)*Math.min(1,dt*4)}
   else{const k=1-Math.exp(-dt*(d>40?4:2.4));r.x+=(tx-r.x)*k;r.y+=(ty-r.y)*k;r.z+=(tz-r.z)*k}
   if(d>0.5)m.yaw=lerpAng(m.yaw,Math.atan2(tx-r.x,tz-r.z),Math.min(1,dt*4));m.w.root.rotation.y=m.yaw;m.w.tilt.position.y=Math.sin(now/450+i)*0.08});
 }
@@ -653,7 +663,9 @@ function updateMates(dt,now){
 // ================= CAMERA
 const camPos=new THREE.Vector3(),tmpV=new THREE.Vector3();
 function chaseCam(dt){const fx=Math.sin(me.yaw),fz=Math.cos(me.yaw),k=clamp(me.speed/30,0,1),back=5.5+2.5*k,up=2.2+0.8*k;
- tmpV.set(me.x-fx*back,me.y+up,me.z-fz*back);camPos.lerp(tmpV,1-Math.exp(-dt*5));const g=groundAt(camPos.x,camPos.z);if(g!==VOID&&camPos.y<g+1)camPos.y=g+1;camera.position.copy(camPos);
+ tmpV.set(me.x-fx*back,me.y+up,me.z-fz*back);camPos.lerp(tmpV,1-Math.exp(-dt*5));const g=groundAt(camPos.x,camPos.z,me.y);if(g!==VOID&&camPos.y<g+1)camPos.y=g+1;
+ for(const gr of G.L){if(!gr.B)continue;const u=gridAt(gr.B,gr.H,camPos.x,camPos.z);if(u!==VOID&&me.y<u-UNDER_GAP&&camPos.y>u-1)camPos.y=Math.max(me.y+0.3,u-1)} // keep the camera out of an island above her
+ camera.position.copy(camPos);
  if(shake>0){shake-=dt;camera.position.x+=(Math.random()-.5)*shake;camera.position.y+=(Math.random()-.5)*shake}
  camera.lookAt(me.x+fx*6,me.y+1,me.z+fz*6);const fov=64+12*clamp((me.speed-20)/20,0,1);if(Math.abs(camera.fov-fov)>0.05){camera.fov+=(fov-camera.fov)*Math.min(1,dt*3);camera.updateProjectionMatrix()}}
 function menuCam(t){const a=t*0.05;camera.position.set(Math.cos(a)*150,75,Math.sin(a)*150);camera.lookAt(30,10,0)}
@@ -786,8 +798,8 @@ function setMenuBusy(b){for(const id of ['openWorldBtn','createWorldBtn','newBtn
 
 // ================= GAME FLOW
 let mode='menu';
-function spawnPoint(){if(playFrom)return playFrom;if(prog.revived||prog.statue){const s=W.statue&&W.statue.o;if(s)return{x:s.x-6,z:s.z,yaw:-90}}if(prog.last){const o=level.objects.find(o=>o.id===prog.last);if(o){const g=gy(o.x,o.z,VOID);if(g!==VOID)return{x:o.x,z:o.z+(o.type==='birdseed'?-6:0),yaw:level.spawn.yaw}}}return level.spawn}
-function respawn(msg){const s=spawnPoint();Object.assign(me,{x:s.x,z:s.z,yaw:(s.yaw||0)*D2R,speed:0,vy:0,grounded:true,lastRise:0,steerS:0,stun:0,hitCd:0,spin:0});const g=groundAt(s.x,s.z);me.y=(g===VOID?20:g)+P.HOVER;camPos.set(me.x-Math.sin(me.yaw)*6,me.y+2.5,me.z-Math.cos(me.yaw)*6);burst(me.x,me.y+1,me.z,gold,20);if(msg)hint(msg,3500)}
+function spawnPoint(){if(playFrom)return playFrom;if(prog.revived||prog.statue){const s=W.statue&&W.statue.o;if(s)return{x:s.x-6,z:s.z,yaw:-90,layer:lay(s)}}if(prog.last){const o=level.objects.find(o=>o.id===prog.last);if(o){const g=gy(o.x,o.z,VOID,lay(o));if(g!==VOID)return{x:o.x,z:o.z+(o.type==='birdseed'?-6:0),yaw:level.spawn.yaw,layer:lay(o)}}}return level.spawn}
+function respawn(msg){const s=spawnPoint();Object.assign(me,{x:s.x,z:s.z,yaw:(s.yaw||0)*D2R,speed:0,vy:0,grounded:true,lastRise:0,steerS:0,stun:0,hitCd:0,spin:0});let g=groundL(lay(s),s.x,s.z);if(g===VOID)g=groundAt(s.x,s.z);me.y=(g===VOID?20:g)+P.HOVER;camPos.set(me.x-Math.sin(me.yaw)*6,me.y+2.5,me.z-Math.cos(me.yaw)*6);burst(me.x,me.y+1,me.z,gold,20);if(msg)hint(msg,3500)}
 let playFrom=null;
 function startGame(kind,from){
  audio.init();enableMotion();if(isTouch&&kind!=='edit')try{const el=document.documentElement,p=el.requestFullscreen&&el.requestFullscreen({navigationUI:'hide'});p&&p.then&&p.then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})).catch(()=>{})}catch{}
@@ -827,7 +839,7 @@ function updateTiltTest(){if(!tiltTest||!tilt.ok)return;const v=tiltValues();$('
 $('contBtn').classList.toggle('hidden',!store.get('save',null));$('liftTick').style.left=(P.LIFT/P.VMAX*100)+'%';
 
 // ================= EDITOR (top-down; x to the right, z downward)
-const ed={group:'ground',on:false,view:{x:40,z:0,s:3},sel:null,selPt:-1,tool:null,overlay:false,undo:[],drag:null,pts:new Map(),pinch:null};
+const ed={layer:0,group:'ground',on:false,view:{x:40,z:0,s:3},sel:null,selPt:-1,tool:null,overlay:false,undo:[],drag:null,pts:new Map(),pinch:null};
 const ec=$('ed'),ex=ec.getContext('2d');
 const TYPES={
  circle:{g:'ground',label:'Base area',make:(x,z)=>({shape:'circle',x,z,r:10,h:20,rough:false,tags:[]})},
@@ -846,7 +858,8 @@ const TYPES={
  fence:{g:'quest',label:'Fence',make:(x,z)=>({type:'fence',x,z,r:5,tags:[]})},
  gate:{g:'quest',label:'Gate',make:(x,z)=>({type:'gate',x,z,w:10,rot:0,tags:[]})},
 };
-const gHere=(x,z)=>{const g=evalGround(x,z)[0];return g===VOID?0:r1(g)};
+const gHere=(x,z)=>{const g=evalGround(x,z,ed.layer)[0];return g===VOID?0:r1(g)};
+const layerName=l=>l?`Island ${l}`:'Ground';
 const GROUND_TOOLS=['circle','rect','path','hill','pit','ridge'];const ptsShape=a=>a&&(a.shape==='path'||a.shape==='ridge');
 function uid(base){let i=1;const ids=new Set([...level.ground,...level.objects].map(o=>o.id).filter(Boolean));while(ids.has(base+i))i++;return base+i}
 function pushUndo(){ed.undo.push(JSON.stringify(level));if(ed.undo.length>60)ed.undo.shift()}
@@ -857,12 +870,14 @@ function buildBar(){
  const sep=()=>{const s=document.createElement('span');s.className='sep';row.append(s)};
  btn(NET.role==='solo'?'Close':'Back to the world',closeEditor,'ghost');sep();
  for(const [k,l] of [['ground','Ground'],['objects','Objects'],['quest','Quest']])btn(l,()=>{ed.group=k;ed.tool=null;buildBar();edInfo()},ed.group===k?'on':'');
+ sep();btn('▼',()=>{if(ed.layer>0){ed.layer--;ed.sel=null;buildBar();renderProps();edDraw();edInfo()}});btn(layerName(ed.layer),()=>{ed.sel={k:'l'};renderProps();edDraw()},ed.sel&&ed.sel.k==='l'?'on':'');
+ btn('▲',()=>{const top=Math.max(0,...level.ground.map(lay),...level.objects.map(lay));if(ed.layer<Math.min(9,top+1)){ed.layer++;ed.sel=null;buildBar();renderProps();edDraw();edInfo()}});
  row=r2b;for(const k of Object.keys(TYPES)){if(TYPES[k].g!==ed.group)continue;btn('+ '+TYPES[k].label,()=>{ed.tool=ed.tool===k?null:k;buildBar();edInfo()},ed.tool===k?'on':'')}
  if(ed.group==='quest')btn('Start point',()=>{ed.sel={k:'s'};ed.tool=null;const p=toS(level.spawn.x,level.spawn.z);renderProps();edDraw()});
  row=r1b;sep();btn('Undo',()=>{const s=ed.undo.pop();if(s){level=JSON.parse(s);ed.sel=null;renderProps();changed()}});
  btn(ed.overlay?'Normal view':'Purpose map',()=>{ed.overlay=!ed.overlay;buildBar();edDraw()},ed.overlay?'on':'');
  btn('Fit',()=>{fitView();edDraw()});sep();
- btn('Play here',()=>{const g=evalGround(ed.view.x,ed.view.z)[0];playFromEditor(g!==VOID?{x:ed.view.x,z:ed.view.z,yaw:level.spawn.yaw}:null)},'primary');
+ btn('Play here',()=>{const g=evalGround(ed.view.x,ed.view.z,ed.layer)[0];playFromEditor(g!==VOID?{x:ed.view.x,z:ed.view.z,yaw:level.spawn.yaw,layer:ed.layer}:null)},'primary');
  btn('Play from start',()=>playFromEditor(null));
  btn('Level file',()=>{$('fileTxt').value=JSON.stringify(level,null,1);$('fileMsg').textContent='';$('file').classList.remove('hidden')});
 }
@@ -886,7 +901,7 @@ function edDraw(){
  // grid every 10 m
  ex.strokeStyle='rgba(255,255,255,.05)';ex.lineWidth=1;const [gx0,gz0]=toW(0,0),[gx1,gz1]=toW(W2,H2);for(let x=Math.floor(gx0/10)*10;x<gx1;x+=10){const [sx]=toS(x,0);ex.beginPath();ex.moveTo(sx,0);ex.lineTo(sx,H2);ex.stroke()}for(let z=Math.floor(gz0/10)*10;z<gz1;z+=10){const [,sy]=toS(0,z);ex.beginPath();ex.moveTo(0,sy);ex.lineTo(W2,sy);ex.stroke()}
  // ground areas in order (later ones on top, as in the game)
- level.ground.forEach((a,i)=>{const sel=ed.sel&&ed.sel.k==='g'&&ed.sel.i===i,col=ed.overlay?heatCol((a.tags||[]).length):null;ex.setLineDash(a.hidden?[6,5]:[]);
+ level.ground.forEach((a,i)=>{if(lay(a)>ed.layer)return;ex.globalAlpha=lay(a)<ed.layer?0.28:1;const sel=ed.sel&&ed.sel.k==='g'&&ed.sel.i===i,col=ed.overlay?heatCol((a.tags||[]).length):null;ex.setLineDash(a.hidden?[6,5]:[]);
   if(a.shape==='circle'){const [cx,cy]=toS(a.x,a.z);ex.beginPath();ex.arc(cx,cy,a.r*s,0,TAU);ex.fillStyle=col?col+'88':hCol(a.h,a.rough,a.hidden?0.25:1);ex.fill()}
   else if(a.shape==='rect'){const c=rectCorners(a).map(p=>toS(...p));ex.beginPath();c.forEach((p,j)=>j?ex.lineTo(...p):ex.moveTo(...p));ex.closePath();if(col)ex.fillStyle=col+'88';else{const g=ex.createLinearGradient(...toS(a.x-Math.sin(a.rot*D2R)*a.l/2,a.z-Math.cos(a.rot*D2R)*a.l/2),...toS(a.x+Math.sin(a.rot*D2R)*a.l/2,a.z+Math.cos(a.rot*D2R)*a.l/2));g.addColorStop(0,hCol(a.h0,a.rough,a.hidden?0.25:1));g.addColorStop(1,hCol(a.h1,a.rough,a.hidden?0.25:1));ex.fillStyle=g}ex.fill()}
   else if(a.shape==='hill'){const [cx,cy]=toS(a.x,a.z),R=a.r*s;const g=ex.createRadialGradient(cx,cy,0,cx,cy,R);const al=a.hidden?0.25:a.mode==='blend'||a.mode==='lower'?0.9:0.8;g.addColorStop(0,col?col+'99':hCol(a.h,a.rough==='rough',al));g.addColorStop(Math.min(0.99,(a.soft??0.5)*0.8),col?col+'99':hCol(a.h,a.rough==='rough',al));g.addColorStop(1,col?col+'33':hCol(a.h0??0,a.rough==='rough',al*0.6));ex.beginPath();ex.arc(cx,cy,R,0,TAU);ex.fillStyle=g;ex.fill();ex.setLineDash([3,4]);ex.strokeStyle='rgba(255,255,255,.35)';ex.lineWidth=1;ex.beginPath();ex.arc(cx,cy,R,0,TAU);ex.stroke();ex.setLineDash(a.hidden?[6,5]:[])}
@@ -903,7 +918,8 @@ function edDraw(){
   if(ptsShape(a)&&sel)a.pts.forEach((p,j)=>{const [px,py]=toS(p[0],p[1]);ex.beginPath();ex.arc(px,py,j===ed.selPt?9:7,0,TAU);ex.fillStyle=j===ed.selPt?'#ffd27a':'#fff';ex.fill();ex.fillStyle='#141127';ex.fillText(`${p[2]}`,px,py+4);ex.fillStyle='rgba(255,255,255,.75)'});
  });
  // objects
- level.objects.forEach((o,i)=>{const [x,y]=toS(o.x,o.z),sel=ed.sel&&ed.sel.k==='o'&&ed.sel.i===i,n=(o.tags||[]).length;ex.lineWidth=1.5;ex.strokeStyle=sel?'#ffd27a':ed.overlay&&!n?'#ff6b6b':'rgba(0,0,0,.6)';ex.setLineDash([]);
+ ex.globalAlpha=1;
+ level.objects.forEach((o,i)=>{if(lay(o)>ed.layer)return;ex.globalAlpha=lay(o)<ed.layer?0.28:1;const [x,y]=toS(o.x,o.z),sel=ed.sel&&ed.sel.k==='o'&&ed.sel.i===i,n=(o.tags||[]).length;ex.lineWidth=1.5;ex.strokeStyle=sel?'#ffd27a':ed.overlay&&!n?'#ff6b6b':'rgba(0,0,0,.6)';ex.setLineDash([]);
   const fill=ed.overlay?heatCol(n):null;
   if(o.type==='rock'){ex.beginPath();ex.arc(x,y,Math.max(3,o.r*s),0,TAU);ex.fillStyle=fill||'#9a94a8';ex.fill();ex.stroke()}
   else if(o.type==='seed'||o.type==='birdseed'){ex.beginPath();ex.moveTo(x,y-8);ex.lineTo(x+7,y);ex.lineTo(x,y+8);ex.lineTo(x-7,y);ex.closePath();ex.fillStyle=fill||'#ffd27a';ex.fill();ex.stroke();if(o.hidden){ex.strokeStyle='#8a6a3c';ex.strokeRect(x-9,y-9,18,18)}if(o.type==='birdseed'){const nn=byId(o.nest);if(nn){ex.setLineDash([3,4]);ex.strokeStyle='rgba(255,255,255,.4)';ex.beginPath();ex.moveTo(...toS(nn.x,nn.z));ex.lineTo(x,y);ex.stroke();ex.setLineDash([])}}}
@@ -914,24 +930,25 @@ function edDraw(){
   if(sel){ex.beginPath();ex.arc(x,y,13,0,TAU);ex.strokeStyle='#ffd27a';ex.lineWidth=2;ex.stroke()}
   if(ed.overlay&&o.type!=='rock'){ex.fillStyle='#fff';ex.font='700 11px Nunito,sans-serif';ex.fillText(`${o.id||o.type} · ${n}`,x,y-14)}
  });
+ ex.globalAlpha=1;
  // spawn
- {const [x,y]=toS(level.spawn.x,level.spawn.z),r2=level.spawn.yaw*D2R;ex.beginPath();ex.moveTo(x+Math.sin(r2)*12,y+Math.cos(r2)*12);ex.lineTo(x+Math.cos(r2)*6,y-Math.sin(r2)*6);ex.lineTo(x-Math.cos(r2)*6,y+Math.sin(r2)*6);ex.closePath();ex.fillStyle='#e8553a';ex.fill();const sel=ed.sel&&ed.sel.k==='s';if(sel){ex.beginPath();ex.arc(x,y,13,0,TAU);ex.strokeStyle='#ffd27a';ex.lineWidth=2;ex.stroke()}}
+ if(lay(level.spawn)<=ed.layer){ex.globalAlpha=lay(level.spawn)<ed.layer?0.28:1;const [x,y]=toS(level.spawn.x,level.spawn.z),r2=level.spawn.yaw*D2R;ex.beginPath();ex.moveTo(x+Math.sin(r2)*12,y+Math.cos(r2)*12);ex.lineTo(x+Math.cos(r2)*6,y-Math.sin(r2)*6);ex.lineTo(x-Math.cos(r2)*6,y+Math.sin(r2)*6);ex.closePath();ex.fillStyle='#e8553a';ex.fill();const sel=ed.sel&&ed.sel.k==='s';if(sel){ex.beginPath();ex.arc(x,y,13,0,TAU);ex.strokeStyle='#ffd27a';ex.lineWidth=2;ex.stroke()}ex.globalAlpha=1}
  // centre cross ("Play here" starts here)
  ex.strokeStyle='rgba(255,255,255,.5)';ex.lineWidth=1;ex.beginPath();ex.moveTo(W2/2-8,H2/2);ex.lineTo(W2/2+8,H2/2);ex.moveTo(W2/2,H2/2-8);ex.lineTo(W2/2,H2/2+8);ex.stroke();
 }
-function edInfo(){$('edInfo').textContent=ed.tool?`Tap the map to place: ${TYPES[ed.tool].label}`:`Drag to move things or pan · pinch or scroll to zoom · centre ${Math.round(ed.view.x)}, ${Math.round(ed.view.z)} · ${level.ground.length} areas, ${level.objects.length} objects`}
+function edInfo(){$('edInfo').textContent=ed.tool?`Tap the map to place on ${layerName(ed.layer)}: ${TYPES[ed.tool].label}`:`${layerName(ed.layer)} · drag to move things or pan · pinch or scroll to zoom · centre ${Math.round(ed.view.x)}, ${Math.round(ed.view.z)} · ${level.ground.length} areas, ${level.objects.length} objects`}
 function edWarn(){const w=[];const ids=new Set([...level.ground,...level.objects].map(o=>o.id).filter(Boolean));let untagged=0;for(const o of [...level.ground,...level.objects])if(!(o.tags||[]).length)untagged++;if(untagged)w.push(`${untagged} element${untagged>1?'s':''} without a purpose`);for(const o of level.objects){if(o.type==='zone'&&o.target&&!ids.has(o.target))w.push(`zone ${o.id||''} targets missing "${o.target}"`);if(o.type==='birdseed'&&(!ids.has(o.nest)||!ids.has(o.zone)))w.push(`bird seed ${o.id||''} needs a nest and a zone`);if(o.type==='statue'&&o.raises&&!ids.has(o.raises))w.push(`statue raises missing "${o.raises}"`)}$('edWarn').textContent=w.join(' · ')}
 // hit testing
-function hitObj(sx,sy){for(let i=level.objects.length-1;i>=0;i--){const o=level.objects[i],[x,y]=toS(o.x,o.z),rad=Math.max(12,(o.r||0)*ed.view.s*(o.type==='zone'||o.type==='fence'?0.6:1));if(Math.hypot(sx-x,sy-y)<rad)return i}return -1}
-function hitGround(wx,wz){for(let i=level.ground.length-1;i>=0;i--)if(areaHit(level.ground[i],wx,wz))return i;return -1}
+function hitObj(sx,sy){for(let i=level.objects.length-1;i>=0;i--){const o=level.objects[i];if(lay(o)!==ed.layer)continue;const [x,y]=toS(o.x,o.z),rad=Math.max(12,(o.r||0)*ed.view.s*(o.type==='zone'||o.type==='fence'?0.6:1));if(Math.hypot(sx-x,sy-y)<rad)return i}return -1}
+function hitGround(wx,wz){for(let i=level.ground.length-1;i>=0;i--)if(lay(level.ground[i])===ed.layer&&areaHit(level.ground[i],wx,wz))return i;return -1}
 ec.addEventListener('pointerdown',e=>{
  ec.setPointerCapture(e.pointerId);ed.pts.set(e.pointerId,{x:e.offsetX,y:e.offsetY});
  if(ed.pts.size===2){const [a,b]=[...ed.pts.values()];ed.pinch={d:Math.hypot(a.x-b.x,a.y-b.y),s:ed.view.s};ed.drag=null;return}
  const [wx,wz]=toW(e.offsetX,e.offsetY);
- if(ed.tool){pushUndo();const T=TYPES[ed.tool],item=T.make(r1(wx),r1(wz));if(GROUND_TOOLS.includes(ed.tool)){item.id=uid(ed.tool);level.ground.push(item);ed.sel={k:'g',i:level.ground.length-1}}else{item.id=uid(ed.tool);level.objects.push(item);ed.sel={k:'o',i:level.objects.length-1}}ed.selPt=-1;ed.tool=null;buildBar();renderProps();changed();edInfo();return}
+ if(ed.tool){pushUndo();const T=TYPES[ed.tool],item=T.make(r1(wx),r1(wz));if(ed.layer)item.layer=ed.layer;if(GROUND_TOOLS.includes(ed.tool)){item.id=uid(ed.tool);level.ground.push(item);ed.sel={k:'g',i:level.ground.length-1}}else{item.id=uid(ed.tool);level.objects.push(item);ed.sel={k:'o',i:level.objects.length-1}}ed.selPt=-1;ed.tool=null;buildBar();renderProps();changed();edInfo();return}
  // path point handles of the selected path
  if(ed.sel&&ed.sel.k==='g'){const a=level.ground[ed.sel.i];if(ptsShape(a)){for(let j=0;j<a.pts.length;j++){const [px,py]=toS(a.pts[j][0],a.pts[j][1]);if(Math.hypot(px-e.offsetX,py-e.offsetY)<12){ed.selPt=j;ed.drag={kind:'pt',j,moved:false};renderProps();edDraw();return}}}}
- const [sx,sy]=toS(level.spawn.x,level.spawn.z);if(Math.hypot(sx-e.offsetX,sy-e.offsetY)<12){ed.sel={k:'s'};ed.drag={kind:'move',ox:level.spawn.x-wx,oz:level.spawn.z-wz,moved:false};renderProps();edDraw();return}
+ const [sx,sy]=toS(level.spawn.x,level.spawn.z);if(lay(level.spawn)===ed.layer&&Math.hypot(sx-e.offsetX,sy-e.offsetY)<12){ed.sel={k:'s'};ed.drag={kind:'move',ox:level.spawn.x-wx,oz:level.spawn.z-wz,moved:false};renderProps();edDraw();return}
  const oi=hitObj(e.offsetX,e.offsetY);if(oi>=0){ed.sel={k:'o',i:oi};const o=level.objects[oi];ed.drag={kind:'move',ox:o.x-wx,oz:o.z-wz,moved:false};renderProps();edDraw();return}
  const gi=hitGround(wx,wz);if(gi>=0&&!(ed.sel&&ed.sel.k==='g'&&ed.sel.i!==gi&&false)){ed.sel={k:'g',i:gi};ed.selPt=-1;const a=level.ground[gi];ed.drag={kind:'move',ox:(a.x??0)-wx,oz:(a.z??0)-wz,wx,wz,moved:false,orig:JSON.stringify(a)};renderProps();edDraw();return}
  ed.sel=null;renderProps();ed.drag={kind:'pan',sx:e.offsetX,sy:e.offsetY,vx:ed.view.x,vz:ed.view.z};edDraw();
@@ -952,7 +969,7 @@ const edUp=e=>{ed.pts.delete(e.pointerId);if(ed.pts.size<2)ed.pinch=null;if(ed.d
 ec.addEventListener('pointerup',edUp);ec.addEventListener('pointercancel',edUp);
 ec.addEventListener('wheel',e=>{e.preventDefault();const [wx,wz]=toW(e.offsetX,e.offsetY);ed.view.s=clamp(ed.view.s*Math.exp(-e.deltaY*0.0015),0.3,30);const [nx,nz]=toW(e.offsetX,e.offsetY);ed.view.x+=wx-nx;ed.view.z+=wz-nz;edDraw();edInfo()},{passive:false});
 addEventListener('keydown',e=>{if(!ed.on||['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return;if((e.key==='Delete'||e.key==='Backspace')&&ed.sel)delSel();if((e.ctrlKey||e.metaKey)&&e.key==='z'){const s=ed.undo.pop();if(s){level=JSON.parse(s);ed.sel=null;renderProps();changed()}}});
-function delSel(){if(!ed.sel||ed.sel.k==='s')return;pushUndo();if(ed.sel.k==='g')level.ground.splice(ed.sel.i,1);else level.objects.splice(ed.sel.i,1);ed.sel=null;renderProps();changed()}
+function delSel(){if(!ed.sel||ed.sel.k==='s'||ed.sel.k==='l')return;pushUndo();if(ed.sel.k==='g')level.ground.splice(ed.sel.i,1);else level.objects.splice(ed.sel.i,1);ed.sel=null;renderProps();changed()}
 // properties sheet
 const FIELDS={hill:['x','z','r','h','h0','soft'],ridge:['w','side','h0'],circle:['x','z','r','h'],rect:['x','z','w','l','rot','h0','h1'],path:['w'],rock:['x','z','r'],seed:['x','z'],zone:['x','z','r','need'],fence:['x','z','r'],gate:['x','z','w','rot'],nest:['x','z'],birdseed:['x','z','grab'],statue:['x','z'],tree:['x','z']};
 const REFS={zone:[['target','Triggers']],birdseed:[['nest','Nest'],['zone','Start zone']],statue:[['raises','Raises']]};
@@ -961,6 +978,9 @@ function renderProps(){
  const p=$('props');p.replaceChildren();
  if(!ed.sel){const d=document.createElement('div');d.className='muted';d.textContent='Nothing selected. Tap an area or object to edit it, or pick something from the toolbar to place it. Areas later in the list sit on top of earlier ones. Dashed areas are hidden until something raises them.';p.append(d);return}
  const row=document.createElement('div');row.className='row';p.append(row);
+ if(ed.sel.k==='l'){const t=document.createElement('span');t.className='title';t.textContent=layerName(ed.layer);row.append(t);const L=level.layers||(level.layers={}),obj=L[ed.layer]||(L[ed.layer]={base:0});
+  const l=document.createElement('label');l.textContent='base height';const i=document.createElement('input');i.type='number';i.step='any';i.value=obj.base||0;let armed=false;i.onfocus=()=>{armed=false};i.oninput=()=>{const v=parseFloat(i.value);if(!Number.isFinite(v)||obj.base===v)return;if(!armed){pushUndo();armed=true}obj.base=v;changed()};i.onchange=i.oninput;l.append(i);row.append(l);
+  const d=document.createElement('div');d.className='muted';d.textContent=(ed.layer?'A floating island: its own ground, drawn over the layers below. ':'The base ground. ')+'All heights on this layer count from its base height, so changing it lifts or lowers the whole layer with everything on it. Use ▲ ▼ to switch layers: layers above are hidden, layers below are dimmed. New things go on the layer you see.';p.append(d);return}
  const it=ed.sel.k==='s'?level.spawn:ed.sel.k==='g'?level.ground[ed.sel.i]:level.objects[ed.sel.i];if(!it)return;
  const kind=ed.sel.k==='s'?'spawn':ed.sel.k==='g'?it.shape:it.type;
  const t=document.createElement('span');t.className='title';t.textContent=kind==='hill'&&it.h<(it.h0??0)?'Pit':({spawn:'Start point'}[kind]||(TYPES[kind]?TYPES[kind].label:kind));row.append(t);
@@ -968,10 +988,11 @@ function renderProps(){
  const txt=(key,label,cls)=>{const l=document.createElement('label');l.textContent=label;const i=document.createElement('input');i.type='text';if(cls)i.className=cls;i.value=key==='tags'?(it.tags||[]).join(', '):(it[key]??'');let armed=false;i.onfocus=()=>{armed=false};if(key==='tags')i.oninput=()=>{if(!armed){pushUndo();armed=true}it.tags=i.value.split(',').map(s=>s.trim()).filter(Boolean);changed()};i.onchange=()=>{if(key==='tags'){i.oninput();return}pushUndo();it[key]=i.value.trim();changed();renderProps()};l.append(i);row.append(l)};
  const chk=(key,label)=>{const l=document.createElement('label');const i=document.createElement('input');i.type='checkbox';i.checked=!!it[key];i.onchange=()=>{pushUndo();it[key]=i.checked;changed()};l.append(i,document.createTextNode(label));row.append(l)};
  const sel=(key,label)=>{const l=document.createElement('label');l.textContent=label;const s=document.createElement('select');const ids=[...level.ground,...level.objects].map(o=>o.id).filter(Boolean);for(const id of ['',...ids]){const o=document.createElement('option');o.value=id;o.textContent=id||'—';s.append(o)}s.value=it[key]||'';s.onchange=()=>{pushUndo();it[key]=s.value;changed()};l.append(s);row.append(l)};
- if(kind==='spawn'){num('x','x');num('z','z');num('yaw','facing°')}
+ const onLayer=()=>{const v=clamp(Math.round(it.layer||0),0,9);if(v)it.layer=v;else delete it.layer;ed.layer=v;buildBar();edInfo()};
+ if(kind==='spawn'){num('x','x');num('z','z');num('yaw','facing°');num('layer','layer',it,onLayer)}
  else{txt('id','id');const sh=SHAPERS.includes(it.shape);for(const f of FIELDS[kind]||[])num(f,sh&&f==='h0'?'foot height':sh&&f==='h'?(kind==='hill'&&it.h<(it.h0??0)?'bottom height':'top height'):NAMES[f]);
   if(sh){const pick=(key,label,opts)=>{const l=document.createElement('label');l.textContent=label;const s2=document.createElement('select');s2.style.width='auto';for(const [v,t2] of opts){const o=document.createElement('option');o.value=v;o.textContent=t2;s2.append(o)}s2.value=it[key]||opts[0][0];s2.onchange=()=>{pushUndo();it[key]=s2.value;changed()};l.append(s2);row.append(l)};
-   pick('mode','shapes the ground by',[['blend','blending into it'],['raise','raising it to at least'],['lower','lowering it to at most'],['add','adding on top']]);pick('rough','surface',[['keep','keep what is under'],['smooth','smooth'],['rough','rough']])}for(const [k,lbl] of REFS[kind]||[])sel(k,lbl);if(ed.sel.k==='g'){if(!SHAPERS.includes(it.shape))chk('rough',' rough ground');chk('hidden',' hidden until raised')}if(kind==='seed')chk('hidden',' locked until a zone frees it');txt('tags','purposes','wide')}
+   pick('mode','shapes the ground by',[['blend','blending into it'],['raise','raising it to at least'],['lower','lowering it to at most'],['add','adding on top']]);pick('rough','surface',[['keep','keep what is under'],['smooth','smooth'],['rough','rough']])}num('layer','layer',it,onLayer);for(const [k,lbl] of REFS[kind]||[])sel(k,lbl);if(ed.sel.k==='g'){if(!SHAPERS.includes(it.shape))chk('rough',' rough ground');chk('hidden',' hidden until raised')}if(kind==='seed')chk('hidden',' locked until a zone frees it');txt('tags','purposes','wide')}
  if(kind==='path'||kind==='ridge'){const box=document.createElement('div');box.className='pts';it.pts.forEach((pt,j)=>{const r=document.createElement('div');r.className='pt'+(j===ed.selPt?' sel':'');const b=document.createElement('b');b.textContent=`Point ${j+1}`;r.append(b);[['x',0],['z',1],['height',2]].forEach(([lab,k])=>{const l=document.createElement('label');l.textContent=lab;const i=document.createElement('input');i.type='number';i.step='any';i.value=pt[k];let armed=false;i.onfocus=()=>{armed=false};i.oninput=()=>{const v=parseFloat(i.value);if(!Number.isFinite(v)||pt[k]===v)return;if(!armed){pushUndo();armed=true}pt[k]=v;changed()};i.onchange=i.oninput;l.append(i);r.append(l)});
    const add=document.createElement('button');add.className='sm';add.textContent='Add after';add.onclick=()=>{pushUndo();const n=it.pts[j+1];it.pts.splice(j+1,0,n?[r1((pt[0]+n[0])/2),r1((pt[1]+n[1])/2),r1((pt[2]+n[2])/2)]:[pt[0]+10,pt[1],pt[2]]);ed.selPt=j+1;renderProps();changed()};
    const del=document.createElement('button');del.className='sm ghost';del.textContent='Remove';del.disabled=it.pts.length<=2;del.onclick=()=>{pushUndo();it.pts.splice(j,1);ed.selPt=-1;renderProps();changed()};r.append(add,del);box.append(r)});p.append(box)}
@@ -993,13 +1014,13 @@ function frame(now){
  requestAnimationFrame(frame);const dt=clamp((now-last)/1000,0,0.05);last=now;elapsed+=dt;
  if(mode==='editor'){if(NET.role==='host'){questTick(dt,now);updateMates(dt,now)}if(NET.role!=='solo')netTick(dt);return}
  if(mode==='play'||mode==='end'){
-  if(dlg.active){const k=Math.exp(-dt*5);me.speed*=k;me.vy*=k;me.steerS*=k;me.x+=Math.sin(me.yaw)*me.speed*dt;me.z+=Math.cos(me.yaw)*me.speed*dt;const g=groundAt(me.x,me.z);if(g!==VOID)me.y=Math.max(me.y+me.vy*dt,g+P.HOVER)}else physics(dt,readInput());
-  if(me.y<-30&&(groundAt(me.x,me.z)===VOID||belowIsland(me.x,me.z,me.y))||me.y<-80)respawn('The void caught you. Back to your last wind seed.');
+  if(dlg.active){const k=Math.exp(-dt*5);me.speed*=k;me.vy*=k;me.steerS*=k;me.x+=Math.sin(me.yaw)*me.speed*dt;me.z+=Math.cos(me.yaw)*me.speed*dt;const g=groundAt(me.x,me.z,me.y);if(g!==VOID)me.y=Math.max(me.y+me.vy*dt,g+P.HOVER)}else physics(dt,readInput());
+  if(me.y<-30&&groundAt(me.x,me.z,me.y)===VOID||me.y<-80)respawn('The void caught you. Back to your last wind seed.');
   if(NET.role==='client')clientTick();else questTick(dt,now);animateWorld(dt,now);updateMates(dt,now);updateRemotes(dt,now);if(NET.role!=='solo')netTick(dt);chaseCam(dt);
   mine.root.position.set(me.x,me.y,me.z);mine.root.rotation.y=me.yaw+me.spin;mine.tilt.rotation.z=me.steerS*0.55;mine.tilt.rotation.x=-me.vy/35;mine.tilt.position.y=me.grounded?Math.sin(elapsed*3)*0.06:0;mine.stars.visible=me.stun>0;mine.stars.rotation.y+=dt*8;
   const sp=Math.abs(me.speed);$('spdFill').style.width=(sp/P.VMAX*100).toFixed(1)+'%';$('spdFill').className=sp>=P.LIFT?'lift':'';$('spdLbl').textContent=me.grounded?(sp>=P.TAKEOFF?'Speed · pull up to take off':'Speed'):(sp<P.LIFT?'Too slow: sinking':'Speed · climbing allowed');
   audio.wind(sp);if(me.speed>18&&me.grounded&&Math.random()<0.5)emit(me.x-Math.sin(me.yaw)*1.8,me.y-0.4,me.z-Math.cos(me.yaw)*1.8,0,1,0,0.5,leaf);
-  for(const z of W.zones)if(!z.done&&Math.random()<0.15)emit(z.o.x+(Math.random()-.5)*z.o.r*2,gy(z.o.x,z.o.z)+0.3,z.o.z+(Math.random()-.5)*z.o.r*2,0,1.5,0,1,blue);
+  for(const z of W.zones)if(!z.done&&Math.random()<0.15)emit(z.o.x+(Math.random()-.5)*z.o.r*2,gy(z.o.x,z.o.z,0,lay(z.o))+0.3,z.o.z+(Math.random()-.5)*z.o.r*2,0,1.5,0,1,blue);
   for(const s of W.seeds)if(!s.released&&s.cage)s.cage.rotation.y+=dt*0.5;
  }else{menuCam(elapsed);updateTiltTest()}
  updateParticles(dt);
