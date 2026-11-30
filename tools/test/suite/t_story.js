@@ -10,13 +10,14 @@ const ok=(c,m,x)=>{console.log((c?'PASS ':'FAIL ')+m+(x!==undefined?'  '+JSON.st
  ok(g.shown,'Story button shows the graph');
  ok(names.filter(n=>n==='Wind seed').length===3&&names.includes('Wren of the Leaves')&&names.includes('The Storyteller')&&names.filter(n=>/^Ring/.test(n)).length===3&&names.includes('Gate')&&names.includes('Ground rises')&&names.includes('Nest tree')&&names.includes('Fence'),'chapter one steps are all there',names);
  ok(!names.some(n=>/rock/i.test(n)),'rocks and plain ground are left out');
- ok(g.dashed===3&&!g.bus,'three dashed links: every seed is tagged for Wren, so no merge line',{dashed:g.dashed,bus:g.bus});
+ ok(g.dashed===4&&!g.bus,'four dashed links: three seeds for Wren, the gate for the Storyteller; no merge line',{dashed:g.dashed,bus:g.bus});
  ok(g.bad.length===0,'no broken steps in chapter one',g.bad);
  // layout: rows top to bottom in story order
  const rows=await p.evaluate(()=>{const N=[...__t.ed&&document.querySelectorAll('#sg .sgN')].map(n=>({t:n.querySelector('text').textContent,y:+n.querySelector('rect').getAttribute('y'),x:+n.querySelector('rect').getAttribute('x')}));return N});
  const Y=t=>rows.filter(r=>r.t===t).map(r=>r.y);
  ok(Math.max(...Y('Wind seed'))<Y('Wren of the Leaves')[0]&&Y('Wren of the Leaves')[0]<Y('Ground rises')[0]&&Y('Ground rises')[0]<Y('Gate')[0]&&Y('Wren of the Leaves')[0]<Y('The Storyteller')[0],'order: seeds, Wren, ramp, gate; Storyteller after Wren',rows);
- const G=Y('All gather').sort((a,b)=>a-b);ok(G.length===2&&G[0]<Y('Wren of the Leaves')[0]&&Y('Wren of the Leaves')[0]<=G[1]&&G[1]<Y('The Storyteller')[0],'each highlight has an All gather step right above it',G);
+ const G=Y('All gather').sort((a,b)=>a-b);ok(Y('Gate')[0]<G[1],'the crown gathering comes after the gate',{gate:Y('Gate'),G});
+ok(G.length===2&&G[0]<Y('Wren of the Leaves')[0]&&Y('Wren of the Leaves')[0]<=G[1]&&G[1]<Y('The Storyteller')[0],'each highlight has an All gather step right above it',G);
  const ov=[];for(let i=0;i<rows.length;i++)for(let j=i+1;j<rows.length;j++){const a=rows[i],c=rows[j];if(Math.abs(a.y-c.y)<50&&Math.abs(a.x-c.x)<156)ov.push([a.t,c.t])}ok(ov.length===0,'no steps overlap',ov);
  await p.screenshot({path:'/tmp/story1.png'});
  // tap Wren: her lines from the level, editable
@@ -29,8 +30,11 @@ const ok=(c,m,x)=>{console.log((c?'PASS ':'FAIL ')+m+(x!==undefined?'  '+JSON.st
  ok(await p.evaluate(()=>__t.level.objects.find(o=>o.id==='statue').story)==='Hello there.|Second line.','editing the lines writes the story field');
  // untag one seed: it joins the merge line; a tag naming nobody is flagged
  await p.evaluate(()=>{const l=__t.level;l.objects.find(o=>o.id==='seed3').tags=['collectible'];l.objects.find(o=>o.id==='seed1').tags=['for Nobody'];__t.edDraw()});await sleep(100);
- g=await graph();ok(g.bus&&g.dashed===1,'untagged seeds join the merge line, tagged one stays dashed',{bus:g.bus,dashed:g.dashed});
+ g=await graph();ok(g.bus&&g.dashed===2,'untagged seeds join the merge line, tagged one stays dashed',{bus:g.bus,dashed:g.dashed});
  ok(g.bad.length===1,'"for Nobody" is flagged',g.bad);
+ await p.evaluate(()=>{const l=__t.level;l.objects.find(o=>o.id==='gate1').tags=['for Nobody'];__t.edDraw()});await sleep(50);g=await graph();ok(g.bad.length===2&&g.dashed===1,'a dead end\'s tag naming nothing is flagged too',{bad:g.bad,dashed:g.dashed});
+ await p.evaluate(()=>{const l=__t.level;l.objects.find(o=>o.id==='gate1').tags=['to seed2'];__t.edDraw()});await sleep(50);g=await graph();ok(g.bad.length===2,'a tag pointing back up is flagged, not drawn',g.bad);
+ await p.evaluate(()=>{const l=__t.level;l.objects.find(o=>o.id==='gate1').tags=['storyteller'];__t.edDraw()});await sleep(50);g=await graph();ok(g.bad.length===1&&g.dashed===2,'a tag with just the id links as well',{bad:g.bad,dashed:g.dashed});
  await p.evaluate(()=>{__t.renderProps()});
  await p.evaluate(()=>{const l=__t.level;l.objects.find(o=>o.id==='zone4').target='seedX';l.objects.find(o=>o.id==='seed1').tags=['for Wren'];__t.edDraw()});await sleep(100);
  g=await graph();ok(g.nodes.some(n=>/^Missing/.test(n.t))&&g.bad.length>=2,'missing target shows a red Missing step, caged seed 1 is flagged',g.bad);

@@ -294,7 +294,7 @@ function defaultLevel(){
    ...rocks,...edge,
    {type:'seed',id:'seed3',x:60,z:80,tags:['collectible','valley reward','for Wren']},
    {type:'statue',id:'statue',name:WREN_NAME,story:WREN_STORY,color:'#5fae5a',need:3,x:r1(S[0]-perp[0]*8),z:r1(S[1]-perp[1]*8),raises:'finalRamp',tags:['story beat','gathering','raises the ramp']},
-   {type:'gate',id:'gate1',x:at(116)[0],z:at(116)[1],w:11,rot:r1(Math.atan2(-u[0],-u[1])/D2R),tags:['holds the finale']},
+   {type:'gate',id:'gate1',x:at(116)[0],z:at(116)[1],w:11,rot:r1(Math.atan2(-u[0],-u[1])/D2R),tags:['holds the finale','for the Storyteller']},
    {type:'zone',id:'zone4b',x:r1(Z[0]+perp[0]*8),z:r1(Z[1]+perp[1]*8),r:4,need:4,target:'gate1',tags:['everyone together']},
   ]};
 }
@@ -1113,13 +1113,15 @@ const sgEsc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;
 const sgCut=(t,n)=>t.length>n?t.slice(0,n-1)+'…':t;
 // witches a tag names: her full name, or the first word of it ("Wren"), any case
 function tagWitches(t,sts){const tl=String(t).toLowerCase();return sts.filter(st=>{const n=(st.name||'').trim().toLowerCase();if(!n)return false;if(tl.includes(n))return true;const f=n.split(/\s+/)[0].replace(/[^\p{L}\p{N}]/gu,'');return f.length>2&&f!=='the'&&new RegExp('(^|[^\\p{L}\\p{N}])'+f+'($|[^\\p{L}\\p{N}])','u').test(tl)})}
+// steps a dead end's tag names: after an optional "for "/"to ", the step's id, or a witch's or tree's name (full, or its first word)
+function tagSteps(t,cands){const tl=String(t).toLowerCase().trim(),bare=tl.replace(/^(for|to)\s+/,'');return cands.filter(n=>{if(n.o.id&&bare===String(n.o.id).toLowerCase())return true;return(n.kind==='statue'||n.kind==='tree')&&tagWitches(t,[n.o]).length>0})}
 const seedTotal=()=>level.objects.filter(o=>o.type==='seed'||o.type==='birdseed').length;
 function sgBuild(){
  const N=new Map(),E=[],warn=[],sts=level.objects.filter(o=>o.type==='statue'),seeds=level.objects.filter(o=>o.type==='seed'||o.type==='birdseed'),nSeeds=seeds.length;
  const add=(key,kind,o,ref)=>{let n=N.get(key);if(!n){n={key,kind,o,ref,bad:[],row:0,x:0};N.set(key,n)}return n};
  const nodeOf=o=>{const i=level.objects.indexOf(o);if(i>=0)return add('o:'+i,o.type,o,{k:'o',i});const j=level.ground.indexOf(o);return add('g:'+j,'ground',o,{k:'g',i:j})};
  const ref=id=>{const o=byId(id);if(o)return nodeOf(o);const n=add('x:'+id,'missing',{id},null);if(!n.bad.length)n.bad.push(`nothing called "${id}" in the level`);return n};
- const link=(a,b,dash)=>{if(a&&b&&a!==b&&!E.some(e=>e.a===a&&e.b===b))E.push({a,b,dash:!!dash})};
+ const link=(a,b,dash)=>{if(a&&b&&a!==b&&!E.some(e=>e.a===a&&e.b===b))E.push({a,b,dash:dash||false})}; // dash: 'seed' (tagged for a witch) or 'tag' (a dead end's tag)
  for(const o of level.objects)if(['zone','seed','birdseed','statue','tree','gate'].includes(o.type))nodeOf(o);
  for(const a of level.ground)if(a.hidden)nodeOf(a);
  const OK_TARGET=n=>n.kind==='seed'||n.kind==='gate'||n.kind==='fence'||n.kind==='missing'||n.kind==='ground'&&n.o.hidden;
@@ -1134,14 +1136,17 @@ function sgBuild(){
  // seeds and witches
  const pool=[];
  for(const sd of seeds){const n=nodeOf(sd),ws=new Set();for(const t of sd.tags||[]){const h=tagWitches(t,sts);h.forEach(w=>ws.add(w));if(!h.length&&/^for\s+\S/i.test(t)){n.bad.push(`"${t}" names no stone witch`);warn.push(`seed ${sd.id||''}: "${t}" names no stone witch`)}}
-  if(ws.size)for(const w of ws)link(n,nodeOf(w),true);else pool.push(n);
+  if(ws.size)for(const w of ws)link(n,nodeOf(w),'seed');else pool.push(n);
   if(sd.type==='seed'&&sd.hidden&&!E.some(e=>e.b===n&&e.a.kind==='zone')){n.bad.push('caged, and no ring frees it');warn.push(`seed ${sd.id||''} is caged and no ring frees it`)}}
- for(const w of sts){const n=nodeOf(w),k=E.filter(e=>e.dash&&e.b===n).length,need=Math.min(nSeeds,w.need??nSeeds);if(k>need){const m=`${k} seeds are tagged for ${w.name||w.id}, she needs ${need}`;n.bad.push(m);warn.push(m)}}
+ for(const w of sts){const n=nodeOf(w),k=E.filter(e=>e.dash==='seed'&&e.b===n).length,need=Math.min(nSeeds,w.need??nSeeds);if(k>need){const m=`${k} seeds are tagged for ${w.name||w.id}, she needs ${need}`;n.bad.push(m);warn.push(m)}}
  for(const g of grounds)if(!E.some(e=>e.b===g)){g.bad.push('stays hidden: nothing raises it');warn.push(`hidden ground ${g.o.id||''} is never raised`)}
  if(pool.length&&sts.length){const m=add('merge','merge',{},null);for(const s of pool)link(s,m);for(const w of sts)link(m,nodeOf(w))}
  // a step standing on hidden ground comes after that ground rises (unless it is needed to raise it, e.g. a seed in the valley the ramp later spans)
  const leads=(a,b)=>{const st=[a],seen=new Set([a]);while(st.length){const u=st.pop();if(u===b)return true;for(const e of E)if(e.a===u&&!seen.has(e.b)){seen.add(e.b);st.push(e.b)}}return false};
  for(const n of [...N.values()])if(n.o.x!==undefined&&n.kind!=='ground'&&n.kind!=='missing')for(const g of grounds)if(lay(g.o)===lay(n.o)&&areaHit(g.o,n.o.x,n.o.z)&&!leads(n,g))link(g,n);
+ // a dead end (no line out) may name what it leads to in its tags: dashed suggested link (the gate "for the Storyteller")
+ for(const n of [...N.values()]){if(n.kind==='merge'||n.kind==='missing'||n.kind==='seed'||n.kind==='birdseed'||E.some(e=>e.a===n))continue;const cands=[...N.values()].filter(m=>m!==n&&m.kind!=='merge'&&m.kind!=='missing');
+  for(const t of n.o.tags||[]){const h=tagSteps(t,cands);h.forEach(m=>{if(leads(m,n))n.bad.push(`"${t}" points back to an earlier step`);else link(n,m,'tag')});if(!h.length&&/^(for|to)\s+\S/i.test(t)){n.bad.push(`"${t}" names no step`);warn.push(`${n.o.id||n.kind}: "${t}" names no step`)}}}
  // every highlight is a co-op condition first: a blue "all gather" step feeds the witch waking / the tree reviving
  for(const n of [...N.values()])if(n.kind==='statue'||n.kind==='tree'){const g=add('gt:'+n.key,'gather',n.o,n.ref);g.of=n;for(const e of E)if(e.b===n)e.b=g;E.push({a:g,b:n,dash:false})}
  // drop a solid arrow when a longer solid path already says the same (ring → fence → nest → seed makes ring → seed redundant)
@@ -1149,7 +1154,7 @@ function sgBuild(){
  const reach=(a,b,skip)=>{const st=[a],seen=new Set([a]);while(st.length){const u=st.pop();for(const e of E)if(e!==skip&&solid(e)&&e.a===u&&!seen.has(e.b)){if(e.b===b)return true;seen.add(e.b);st.push(e.b)}}return false};
  for(const e of [...E])if(solid(e)&&reach(e.a,e.b,e))E.splice(E.indexOf(e),1);
  // rows: longest path from the start, then pull each step down next to what it leads to
- const nodes=[...N.values()],memo=new Map(),on=new Set(),span=e=>e.dash&&N.has('merge')?2:1; // tagged seeds sit beside untagged ones, above the merge line
+ const nodes=[...N.values()],memo=new Map(),on=new Set(),span=e=>e.dash==='seed'&&N.has('merge')?2:1; // tagged seeds sit beside untagged ones, above the merge line
  const depth=n=>{if(memo.has(n))return memo.get(n);if(on.has(n))return 0;on.add(n);let d=0;for(const e of E)if(e.b===n)d=Math.max(d,depth(e.a)+span(e));on.delete(n);memo.set(n,d);return d};
  nodes.forEach(n=>n.row=depth(n));
  [...nodes].sort((a,b)=>b.row-a.row).forEach(n=>{const o=E.filter(e=>e.a===n&&e.b.row>n.row).map(e=>e.b.row-span(e)+1);if(o.length)n.row=Math.max(n.row,Math.min(...o)-1)});
@@ -1211,7 +1216,7 @@ function sgShowOnMap(n){if(!n||!n.ref)return;const it=n.ref.k==='o'?level.object
 function sgProps(p){
  const n=ed.sgSel&&SGL&&SGL.N.get(ed.sgSel);const d=(t,c='muted')=>{const x=document.createElement('div');x.className=c;x.textContent=t;p.append(x);return x};
  if(!n){const r=document.createElement('div');r.className='row';const t=document.createElement('span');t.className='title';t.textContent='Story graph';r.append(t);p.append(r);
-  d('How the quests lead to each other, built from the level. Tap a step to read its lines or find it on the map. Solid arrows: triggers or is needed. Dashed gold: a seed tagged for a witch (e.g. "for Wren"); any seed can still wake any witch. Untagged seeds join the merge line. Red "!": something is broken.');return}
+  d('How the quests lead to each other, built from the level. Tap a step to read its lines or find it on the map. Solid arrows: triggers or is needed. Dashed gold: a suggested link from a tag, e.g. a seed "for Wren" (any seed can still wake any witch) or a dead end like a gate "for the Storyteller". Untagged seeds join the merge line. Red "!": something is broken.');return}
  const [t0,s0]=sgLabel(n),row=document.createElement('div');row.className='row';p.append(row);const t=document.createElement('span');t.className='title';t.textContent=t0;row.append(t);
  const sub=document.createElement('span');sub.className='muted';sub.textContent=s0;row.append(sub);
  if(n.ref){const b=document.createElement('button');b.className='sm';b.textContent='Show on map';b.onclick=()=>sgShowOnMap(n);row.append(b)}
