@@ -1,6 +1,6 @@
 # Hexwind – project notes
 
-Hand-over notes for continuing development (with or without Claude). Last updated 2026-11-29.
+Hand-over notes for continuing development (with or without Claude). Last updated 2026-11-30.
 
 ## What is in this repository
 
@@ -75,7 +75,8 @@ One `<script type="module">`, organised in marked sections (`// ================
 | ONLINE WORLDS | Firestore over plain REST (`cloudLoad`, `cloudSave`, `scheduleCloudSave`). Config in `const FIREBASE`. |
 | SHARED-WORLD SESSION | PeerJS networking, snapshots, interpolation (`Track`), editor pen, join/host logic. |
 | GAME FLOW | `startGame(kind)` with kind `new`, `continue`, `edit` (test play from editor, no saving), `world` (shared world). `showMenu`, `respawn`. |
-| EDITOR | Top-down 2D canvas editor (`ed`), toolbar groups Ground/Objects/Quest, **layer picker** (▼ name ▲; tap the name for the layer's base height; layers above hidden, below dimmed, new items go on the shown layer, items have a `layer` field), **multi-select and groups** (*Select* button or Shift: tap to add/remove, drag a box; drag any picked item to move all; *Group* stores a shared `grp` on the items so tapping one picks the whole group, a second tap picks just that one; Ungroup, Duplicate, Delete, layer for the whole selection), properties panel, undo, purpose map, level file import/export. |
+| EDITOR | Top-down 2D canvas editor (`ed`), toolbar groups Ground/Objects/Quest, **layer picker** (▼ name ▲; tap the name for the layer's base height; layers above hidden, below dimmed, new items go on the shown layer, items have a `layer` field), **multi-select and groups** (*Select* button or Shift: tap to add/remove, drag a box; drag any picked item to move all; *Group* stores a shared `grp` on the items so tapping one picks the whole group, a second tap picks just that one; Ungroup, Duplicate, Delete, layer for the whole selection), properties panel, undo, purpose map, **story graph**, level file import/export. |
+| STORY GRAPH | Editor *Story* button: a read-only graph of how the quests lead to each other, built from the level data (`sgBuild` → nodes, edges, rows; `sgRender` draws SVG into `#sg`; `sgProps` fills the properties panel). See *Story graph* below. |
 | LOOP | `frame()`: physics, quests or client tick, companions, remote witches, net tick, camera, render. |
 
 ### Flight model (`P`)
@@ -101,7 +102,19 @@ Ground **shapers** bend what is under them: `hill {x,z,r,h,h0,soft}` (h = top, h
 
 All areas and objects may also have `layer` and `grp` (group name).
 
-Objects: `rock {r}`, `tree {name, needs:[statue ids], story}` (great tree; `needs` default = all statues; one void cloud per needed witch hangs 40 m above it and her wind hex spark flies there when she wakes; revives when its witches are awake and every player is at its crown for 1.5 s; `story` lines separated by `|` are replayed with the *Listen* button near the trunk; the chapter ends when every tree is revived), `nest` (bonk target), `statue {name, need, raises, color}` (asleep: grey stone; awake: over 1.6 s she takes her colours — robe `color`, default from a palette — pops, floats, gets a glowing hat star, three orbiting stars and gold sparkles) (wakes when `need` unspent seeds are collected — default all — and every player gathers within 20 m; waking **spends** the seeds (`prog.spent`), so players choose which witch to wake; the editor warns when all statues together need more seeds than the level has; several statues per level are fine; the HUD counter shows the nearest sleeping statue by name and glows when the goal switches), `seed {hidden}` (hidden = caged until a zone frees it), `birdseed {nest, zone, grab}`, `zone {r, need, target}` (target: a seed id → free it, a gate id → open it, a hidden ground id → raise it, a fence id → lowered while the zone holds), `fence {r}`, `gate {w, rot}`. All have `x, z, id, tags`.
+Objects: `rock {r}`, `tree {name, needs:[statue ids], story}` (great tree; `needs` default = all statues; one void cloud per needed witch hangs 40 m above it and her wind hex spark flies there when she wakes; revives when its witches are awake and every player is at its crown for 1.5 s; `story` lines separated by `|` are replayed with the *Listen* button near the trunk; the chapter ends when every tree is revived), `nest` (bonk target), `statue {name, need, raises, color, story}` (`story` = her wake-up lines, `|` between lines; empty = two short default lines; older levels get Wren's lines added on load by `fixLevel`) (asleep: grey stone; awake: over 1.6 s she takes her colours — robe `color`, default from a palette — pops, floats, gets a glowing hat star, three orbiting stars and gold sparkles) (wakes when `need` unspent seeds are collected — default all — and every player gathers within 20 m; waking **spends** the seeds (`prog.spent`), so players choose which witch to wake; the editor warns when all statues together need more seeds than the level has; several statues per level are fine; the HUD counter shows the nearest sleeping statue by name and glows when the goal switches), `seed {hidden}` (hidden = caged until a zone frees it), `birdseed {nest, zone, grab}`, `zone {r, need, target}` (target: a seed id → free it, a gate id → open it, a hidden ground id → raise it, a fence id → lowered while the zone holds), `fence {r}`, `gate {w, rot}`. All have `x, z, id, tags`.
+
+### Story graph (editor)
+
+For reviewing the story, not the map. *Story* in the editor toolbar swaps the map for a top-down graph:
+
+- **Steps:** rings (zones), wind seeds, nest trees, fences, gates, hidden ground, stone witches, great trees. Rocks, plain ground and area events (jumps, slopes) are left out; calm/tense is not shown.
+- **Solid arrows** come from the data: ring → its target, nest and start ring → bird seed, witch → ground she raises, witch → tree that waits for her. Two are read from positions: a fence around a nest guards it, and a step standing on hidden ground comes after that ground rises (skipped when it would make a loop, e.g. seed 3 in the valley under the ramp). An arrow that a longer path already implies is dropped.
+- **Highlights are split:** a blue *All gather* step (seeds feed the witch's, the witch feeds the tree's) leads to the event (*Wren wakes*, *the Storyteller revives*). Both boxes are the same object.
+- **Seeds and witches:** seeds are a shared count, so a seed has no fixed witch. A seed tag naming a witch (her full name or first word, any case: `for Wren`) draws a **dashed gold** suggested link; untagged seeds join a **merge line** that feeds every witch. The game logic ignores these tags.
+- **Problems** get a red `!` (and show in the editor warnings): missing ids, a caged seed no ring frees, hidden ground nothing raises, a ring or witch pointing at something it can't trigger, a `for …` tag naming no witch, more seeds tagged for a witch than she needs.
+- **Tap a step** to see its problems, edit a witch's wake-up lines or a tree's Listen lines (one per row), or *Show on map* (switches to its layer, centres and selects it).
+- The trees' revival lines are still built into the code (`revive`).
 
 ### Multiplayer (shared worlds)
 
@@ -133,7 +146,7 @@ Objects: `rock {r}`, `tree {name, needs:[statue ids], story}` (great tree; `need
   - PeerJS is replaced by `tools/test/fakepeer.js` (a BroadcastChannel broker, so two tabs can play together),
   - Firestore calls are intercepted with Playwright's `route` and kept in memory,
   - a debug hook `window.__t = {me, physics, questTick, W, prog, NET, level, ...}` is injected after `let mode='menu';` (never in the real file).
-- **Test suite** in `tools/test/suite/` (Node + Playwright): `harness.js` builds the test copy; run e.g. `node tools/test/suite/t_trees.js`. Suites: `t_all` (host loss and takeover, 6 cases), `t_fly` + `t_ceil` (bot flights, rock collision), `t_layers` (islands + layer picker), `t_groups` (multi-select, groups), `t_statues` + `t_stnet` + `t_awake` (named witches, seed spending, online wake, awake look), `t_trees` + `t_ch1` (trees, clouds, sparks, Listen, chapter end). Each prints PASS/FAIL. Run them all before pushing.
+- **Test suite** in `tools/test/suite/` (Node + Playwright): `harness.js` builds the test copy; run e.g. `node tools/test/suite/t_trees.js`. Suites: `t_all` (host loss and takeover, 6 cases), `t_fly` + `t_ceil` (bot flights, rock collision), `t_layers` (islands + layer picker), `t_groups` (multi-select, groups), `t_statues` + `t_stnet` + `t_awake` (named witches, seed spending, online wake, awake look), `t_trees` + `t_ch1` (trees, clouds, sparks, Listen, chapter end), `t_story` (story graph, witch lines from the level). Each prints PASS/FAIL. Run them all before pushing.
 - **Bot flights** drive `physics()` directly with scripted inputs to check that every quest is solvable as designed (e.g. high jump only with full speed, slow jump fails, bird runner beats the bird). Re-run them after changing physics or the default level.
 - Visual look and feel must be checked by the designer on a real device.
 
@@ -148,6 +161,7 @@ Racing prototype: hub of 14 rings over a low-poly forest, 3 laps, ground-hugging
 - Computer witches move by scripted easing and can pass through islands and rock.
 - Editor: heights shown on the map are relative to the layer base; the 2D colours ignore the base. A side slice view was discussed and skipped.
 - The claude.ai design doc ("Hexwind: Storyteller grove design") predates this session; NOTES.md is the up-to-date source.
+- **2026-11-30:** story graph in the editor; stone witches' wake-up lines moved into the level (`statue.story`); chapter-one seeds tagged `for Wren`.
 - Area pattern still to build: colour/fog/music returning per area, witch skill rewards, a tree's spread-out environment changes.
 
 - Playtest chapter one with friends; tune timings (bird 6.5 s, jump distances) from real play.

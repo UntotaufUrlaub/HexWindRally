@@ -85,6 +85,11 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 #edInfo{position:absolute;left:10px;bottom:8px;font-size:12px;color:var(--muted);pointer-events:none;text-shadow:0 1px 3px #000}
 #edSaved{position:absolute;left:10px;top:8px;font-size:12px;color:#9fe0a8;pointer-events:none;text-shadow:0 1px 3px #000}
 #edWarn{position:absolute;right:10px;top:8px;max-width:60%;font-size:12px;color:#ffb0a0;text-align:right;pointer-events:none;text-shadow:0 1px 3px #000}
+#sg{position:absolute;inset:0;overflow:auto;background:#141127;touch-action:pan-x pan-y;padding-top:26px;-webkit-overflow-scrolling:touch}
+#sg svg{display:block;margin:0 auto}#sg .sgN{cursor:pointer}#sg .sgT{font:800 13px Nunito,sans-serif;fill:#f4eeff}#sg .sgS{font:700 11px Nunito,sans-serif;fill:#c3b9e3}
+#sg .sgEmpty{color:var(--muted);padding:40px 20px;text-align:center}
+#props .sgBad{color:#ffb0a0;font-weight:700;margin-top:6px}#props .sgLab{margin-top:10px}
+#props textarea.sgTa{display:block;width:100%;box-sizing:border-box;margin-top:6px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.07);color:var(--ink);font:600 14px/1.4 Nunito,sans-serif;padding:8px;user-select:text;-webkit-user-select:text}
 #props{height:34vh;overflow:auto;background:#1d1838;border-top:1px solid var(--line);padding:10px 12px max(10px,env(safe-area-inset-bottom));font-size:14px;touch-action:pan-y}
 #props .row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
 #props label{display:flex;align-items:center;gap:6px;color:var(--muted);font-weight:700}
@@ -182,7 +187,7 @@ service cloud.firestore {
 
 <section id="editor" class="hidden">
  <div id="edBar"></div>
- <div id="edWrap"><canvas id="ed"></canvas><div id="edInfo"></div><div id="edSaved"></div><div id="edWarn"></div></div>
+ <div id="edWrap"><canvas id="ed"></canvas><div id="sg" class="hidden"></div><div id="edInfo"></div><div id="edSaved"></div><div id="edWarn"></div></div>
  <div id="props"></div>
 </section>
 <div id="file" class="hidden"><div class="panel"><h2>Level file</h2><p class="sub">Copy this text to save or share the level. Paste a level here and press Load to use it.</p><textarea id="fileTxt" spellcheck="false"></textarea><div class="row"><button id="fileCopy" class="primary">Copy</button><button id="fileLoad">Load pasted level</button><button id="fileReset">Reset to default grove</button><button id="fileClose" class="ghost">Close</button></div><p id="fileMsg" class="sub" style="margin:8px 0 0"></p></div></div>
@@ -255,6 +260,9 @@ addEventListener('pointerdown',()=>audio.init());addEventListener('keydown',()=>
 document.addEventListener('visibilitychange',()=>{if(document.hidden)audio.suspend();else audio.init()});
 
 // ================= LEVEL DATA (the default grove: hub around the tree, two courses, valley at the rim, outcrop beyond)
+const WREN_NAME='Wren of the Leaves',WREN_STORY='…wind? I can feel the wind again.|I fell here when the grove went still. You carried my breath back to me.|Feel the ground move: I raised a ramp for you. Stand together in the ring beside it, then race down and fly up to the Storyteller.';
+// older levels: Wren's wake-up lines used to live in the code; now every stone witch has a story field
+function fixLevel(l){if(l&&Array.isArray(l.objects))for(const o of l.objects)if(o.type==='statue'&&o.story===undefined&&o.name===WREN_NAME)o.story=WREN_STORY;return l}
 function defaultLevel(){
  const u=[0.607,0.795],at=d=>[r1(u[0]*d),r1(u[1]*d)],C=[55,72],ring=(a,r)=>[r1(C[0]+Math.cos(a*D2R)*r),r1(C[1]+Math.sin(a*D2R)*r)];
  const H=at(165),perp=[-u[1],u[0]],S=at(135),Z=at(140);
@@ -278,19 +286,19 @@ function defaultLevel(){
   objects:[
    {type:'tree',id:'storyteller',name:'The Storyteller',needs:['statue'],story:'I am the Storyteller. The wind has stopped and my grove is turning to stone.|One of those who tried before you stands across the valley. Her breath is scattered through my grove as wind seeds.|The glowing rings answer when enough of you stand in them. Find the seeds and bring them to her.',x:0,z:0,tags:['narrator','story goal','revival']},
    {type:'zone',id:'zone4',x:-18,z:14,r:4,need:4,target:'seed1',tags:['introduce zones']},
-   {type:'seed',id:'seed1',x:0,z:-143,hidden:true,tags:['collectible','take-off reward']},
+   {type:'seed',id:'seed1',x:0,z:-143,hidden:true,tags:['collectible','take-off reward','for Wren']},
    {type:'zone',id:'zone3',x:74,z:0,r:5,need:3,target:'fence1',tags:['positions the team','lowers the fence']},
    {type:'nest',id:'nest',x:92,z:-26,tags:['bird home','bonk target']},
    {type:'fence',id:'fence1',x:92,z:-26,r:5,tags:['gate for the bonk']},
-   {type:'birdseed',id:'seed2',x:142,z:-24,nest:'nest',zone:'zone3',grab:6.5,tags:['timer','race goal']},
+   {type:'birdseed',id:'seed2',x:142,z:-24,nest:'nest',zone:'zone3',grab:6.5,tags:['timer','race goal','for Wren']},
    ...rocks,...edge,
-   {type:'seed',id:'seed3',x:60,z:80,tags:['collectible','valley reward']},
-   {type:'statue',id:'statue',name:'Wren of the Leaves',color:'#5fae5a',need:3,x:r1(S[0]-perp[0]*8),z:r1(S[1]-perp[1]*8),raises:'finalRamp',tags:['story beat','gathering','raises the ramp']},
+   {type:'seed',id:'seed3',x:60,z:80,tags:['collectible','valley reward','for Wren']},
+   {type:'statue',id:'statue',name:WREN_NAME,story:WREN_STORY,color:'#5fae5a',need:3,x:r1(S[0]-perp[0]*8),z:r1(S[1]-perp[1]*8),raises:'finalRamp',tags:['story beat','gathering','raises the ramp']},
    {type:'gate',id:'gate1',x:at(116)[0],z:at(116)[1],w:11,rot:r1(Math.atan2(-u[0],-u[1])/D2R),tags:['holds the finale']},
    {type:'zone',id:'zone4b',x:r1(Z[0]+perp[0]*8),z:r1(Z[1]+perp[1]*8),r:4,need:4,target:'gate1',tags:['everyone together']},
   ]};
 }
-let level=store.get('level',null);if(level&&level.version===1){store.set('level.v1backup',level);level=null}if(!level||level.version!==2)level=defaultLevel();
+let level=store.get('level',null);if(level&&level.version===1){store.set('level.v1backup',level);level=null}if(!level||level.version!==2)level=defaultLevel();fixLevel(level);
 let savedAt=0;const saveLevel=()=>{if(NET.role!=='solo'){levelChangedOnline();return}store.set('level',level);savedAt=Date.now();const el=document.getElementById('edSaved');if(el)el.textContent='Saved on this device '+new Date(savedAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})};
 addEventListener('pagehide',()=>{if(ed&&ed.on)saveLevel()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&ed&&ed.on)saveLevel()});
 
@@ -576,7 +584,7 @@ const dlg={active:false,queue:[],done:null};
 function say(lines,done){dlg.queue=lines.slice();dlg.done=done||null;dlg.active=true;$('dlg').classList.remove('hidden');advanceDialogue(true)}
 function advanceDialogue(first){if(!first&&!dlg.active)return;const l=dlg.queue.shift();if(!l){dlg.active=false;$('dlg').classList.add('hidden');const d=dlg.done;dlg.done=null;d&&d();return}$('dlgWho').textContent=l[0];$('dlgTxt').textContent=l[1]}
 $('dlg').addEventListener('click',()=>advanceDialogue());
-const TREE='The Storyteller',WREN='Wren of the Leaves';
+const TREE='The Storyteller';
 let hintT=0;function hint(t,ms=4000){$('hint').textContent=t;clearTimeout(hintT);hintT=setTimeout(()=>{$('hint').textContent=''},ms)}
 let flashT=0;function flash(t,ms){$('msg').textContent=t;clearTimeout(flashT);flashT=setTimeout(()=>{$('msg').textContent=''},ms)}
 // effects the host shows locally AND sends to everyone in the world
@@ -614,9 +622,9 @@ function releaseSeed(sd,quiet){if(sd.released&&!quiet)return;sd.released=true;pr
 function openGate(g,quiet){if(g.open&&!quiet)return;g.open=true;prog.opened.add(g.o.id);if(!quiet){fx('sfx','zone');fx('flash','The way is open!',1500);persist()}}
 function zoneTrigger(z){const t=z.o.target;if(!t)return;const sd=W.seeds.find(s=>s.id===t);if(sd){releaseSeed(sd);z.done=true;return}const g=W.gates.find(x=>x.o.id===t);if(g){openGate(g);z.done=true;return}const a=level.ground.find(x=>x.id===t);if(a&&a.hidden){raiseGround(t);z.done=true;persist()}}
 function wakeStatue(st){prog.spent+=stNeed(st);prog.woke.add(st.o.id);prog.statue=true;prog.last=st.o.id;st.awake=true;st.k=0;persist();burst(st.o.x,gy(st.o.x,st.o.z,0,lay(st.o))+4,st.o.z,gold,40,7);applyLife();renderHud();
- if(st.o.raises)raiseGround(st.o.raises);const nm=stName(st);
- if(nm!==WREN){fx('say',[[nm,'…wind? I can feel the wind again.'],[nm,st.o.raises?'You carried my breath back to me. Feel the ground move: I made a new way for you.':'You carried my breath back to me. Thank you, little witches.']]);return}
- fx('say',[[WREN,'…wind? I can feel the wind again.'],[WREN,'I fell here when the grove went still. You carried my breath back to me.'],[WREN,'Feel the ground move: I raised a ramp for you. Stand together in the ring beside it, then race down and fly up to the Storyteller.']])}
+ if(st.o.raises)raiseGround(st.o.raises);const nm=stName(st);fx('say',statueLines(st.o).map(t=>[nm,t]))}
+// a stone witch's wake-up lines: her story field (| between lines), else a short default
+function statueLines(o){const l=String(o.story||'').split('|').map(t=>t.trim()).filter(Boolean);return l.length?l:['…wind? I can feel the wind again.',o.raises?'You carried my breath back to me. Feel the ground move: I made a new way for you.':'You carried my breath back to me. Thank you, little witches.']}
 function revive(tr){if(trRevived(tr))return;prog.trees.add(tr.o.id);prog.revived=allTreesRevived();persist();fx('sfx','revive');burst(tr.crown.x,tr.crown.y,tr.crown.z,gold,80,10);applyLife();renderHud();
  if(prog.revived&&trName(tr)===TREE){fx('say',[[TREE,'Breath! I can breathe again.'],[TREE,'Look how far you can see now. Meadow downs and Whisper forest still sleep out there.']],'end');return}
  fx('say',[[trName(tr),'Breath! I can breathe again. Thank you, little witches.']],prog.revived?'end':undefined)}
@@ -785,7 +793,7 @@ let lvlTimer=0;
 function levelChangedOnline(){savedAt=Date.now();const el=document.getElementById('edSaved');if(el)el.textContent='Shared with everyone in this world';clearTimeout(lvlTimer);lvlTimer=setTimeout(flushLevel,400)}
 function flushLevel(){clearTimeout(lvlTimer);if(NET.role==='solo')return;netSend({t:'lvl',level});if(NET.role==='host'){scheduleCloudSave();buildTerrain();buildObjectsKeepState()}}
 function rebuildWorld(){buildTerrain();buildObjectsKeepState();applyLife();renderHud()}
-function receiveLevel(l){if(!l||!Array.isArray(l.ground)||!Array.isArray(l.objects))return;level=l;if(ed.on)return;rebuildWorld()}
+function receiveLevel(l){if(!l||!Array.isArray(l.ground)||!Array.isArray(l.objects))return;level=fixLevel(l);if(ed.on)return;rebuildWorld()}
 // host side
 function onClientConn(conn){
  if(conn.metadata&&conn.metadata.fast){const id=conn.metadata.id;conn.on('open',()=>{if(NET.conns.has(id))NET.fast.set(id,conn);else conn.close()});conn.on('data',d=>{const r=NET.remote.get(id);if(d&&d.t==='st'&&validState(d.s)&&r){r.s=d.s;r.t=performance.now();(r.tr||(r.tr=new Track())).push(d.s[10],d.s,r.t)}});const off=()=>{if(NET.fast.get(id)===conn)NET.fast.delete(id)};conn.on('close',off);conn.on('error',off);return}
@@ -804,7 +812,7 @@ function onClientConn(conn){
 // client side
 function onHostData(d){
  if(!d||typeof d!=='object')return;NET.lastHost=performance.now();
- if(d.t==='wel'){NET.reopenUntil=0;NET.myId=d.id;NET.pen=d.pen;level=d.level;NET.lastQt=0;try{const f=NET.peer.connect(PREFIX+NET.code,{reliable:false,serialization:'json',metadata:{fast:1,id:d.id}});f.on('open',()=>{NET.fastConn=f;netStatsRender()});f.on('data',onHostData);f.on('close',()=>{if(NET.fastConn===f)NET.fastConn=null})}catch{}loadProg(null);startGame('world');applySnapshot(d.q);recolor();netInfo();hint(`You joined world ${NET.code}.`,3500)}
+ if(d.t==='wel'){NET.reopenUntil=0;NET.myId=d.id;NET.pen=d.pen;level=fixLevel(d.level);NET.lastQt=0;try{const f=NET.peer.connect(PREFIX+NET.code,{reliable:false,serialization:'json',metadata:{fast:1,id:d.id}});f.on('open',()=>{NET.fastConn=f;netStatsRender()});f.on('data',onHostData);f.on('close',()=>{if(NET.fastConn===f)NET.fastConn=null})}catch{}loadProg(null);startGame('world');applySnapshot(d.q);recolor();netInfo();hint(`You joined world ${NET.code}.`,3500)}
  else if(d.t==='full')leaveWorld('That world already has four witches.');
  else if(d.t==='ss'){const now=performance.now(),seen=new Set();for(const a of d.p||[]){if(!Array.isArray(a))continue;const id=a[0];if(id===NET.myId)continue;const s=a.slice(1);if(!validState(s))continue;seen.add(id);if(!NET.remote.has(id)){NET.remote.set(id,{s:null,t:0});recolor()}const r=NET.remote.get(id);r.s=s;r.t=now;(r.tr||(r.tr=new Track())).push(s[10],s,now)}for(const id of [...NET.remote.keys()])if(!seen.has(id))dropRemote(id);applySnapshot(d.q);netInfo()}
  else if(d.t==='ev'){if(d.k==='say')say(d.a,d.b==='end'?showEnd:null);else if(d.k==='flash')flash(d.a,d.b);else if(d.k==='hint')hint(d.a,d.b);else if(d.k==='sfx'&&audio[d.a])audio[d.a]()}
@@ -829,7 +837,7 @@ function openWorld(code,create){
   else{if(!cloudCfg()){failOpen('Nobody is in this world right now, and online saving is not set up on this page.');return}
    try{data=await cloudLoad(code)}catch(e){failOpen('Could not load the world: '+e.message);return}
    if(!data){failOpen(`No world found with code ${code}.`);return}}
-  NET.role='host';NET.reopenUntil=0;NET.myId=0;level=data.level;loadProg(data.prog);startGame('world');recolor();netInfo();
+  NET.role='host';NET.reopenUntil=0;NET.myId=0;level=fixLevel(data.level);loadProg(data.prog);startGame('world');recolor();netInfo();
   if(create){if(cloudCfg())cloudSave(code).catch(e=>hint('Could not save the world online: '+e.message,5000));say([['',`Your world is open. Its code is ${code}.`],['','Friends open this page, type the code and tap Open to join you. Anyone with the code can play and edit.']])}
   else hint(`World ${code} is open. Friends can join with this code.`,4500);
  });
@@ -850,7 +858,7 @@ function joinWorld(code){
 function hostLost(){if(NET.role!=='client')return;const code=NET.code;leaveWorld('');netStatus('The host left. Reopening the world…');NET.reopenUntil=performance.now()+REOPEN_FOR;NET.reopenTimer=setTimeout(()=>openWorld(code,false),600+Math.random()*1500)}
 function failOpen(msg){leavePeer();NET.role='solo';setMenuBusy(false);netStatus(msg)}
 function leavePeer(){for(const c of NET.conns.values())try{c.close()}catch{}NET.conns.clear();try{NET.hostConn&&NET.hostConn.close()}catch{}NET.hostConn=null;try{NET.peer&&NET.peer.destroy()}catch{}NET.peer=null;for(const id of [...NET.remote.keys()])dropRemote(id);NET.pen=null;NET.wantPen=false;NET.saved=0;for(const c of NET.fast.values())try{c.close()}catch{}NET.fast.clear();try{NET.fastConn&&NET.fastConn.close()}catch{}NET.fastConn=null;NET.lastQt=0;NET.lastHost=0}
-function leaveWorld(msg,noSave){clearTimeout(NET.reopenTimer);NET.reopenUntil=0;const wasHost=NET.role==='host';if(wasHost&&!noSave&&cloudCfg()){clearTimeout(cloudTimer);cloudSave(NET.code).catch(()=>{})}NET.role='solo';leavePeer();level=store.get('level',null)||defaultLevel();if(level.version!==2)level=defaultLevel();NET.myId=0;recolor();showMenu();setMenuBusy(false);netStatus(msg||'');netInfo()}
+function leaveWorld(msg,noSave){clearTimeout(NET.reopenTimer);NET.reopenUntil=0;const wasHost=NET.role==='host';if(wasHost&&!noSave&&cloudCfg()){clearTimeout(cloudTimer);cloudSave(NET.code).catch(()=>{})}NET.role='solo';leavePeer();level=store.get('level',null)||defaultLevel();if(level.version!==2)level=defaultLevel();fixLevel(level);NET.myId=0;recolor();showMenu();setMenuBusy(false);netStatus(msg||'');netInfo()}
 function setMenuBusy(b){for(const id of ['openWorldBtn','createWorldBtn','newBtn','contBtn'])$(id).disabled=b}
 
 // ================= GAME FLOW
@@ -896,7 +904,7 @@ function updateTiltTest(){if(!tiltTest||!tilt.ok)return;const v=tiltValues();$('
 $('contBtn').classList.toggle('hidden',!store.get('save',null));$('liftTick').style.left=(P.LIFT/P.VMAX*100)+'%';
 
 // ================= EDITOR (top-down; x to the right, z downward)
-const ed={layer:0,multi:[],boxMode:false,box:null,group:'ground',on:false,view:{x:40,z:0,s:3},sel:null,selPt:-1,tool:null,overlay:false,undo:[],drag:null,pts:new Map(),pinch:null};
+const ed={story:false,sgSel:null,layer:0,multi:[],boxMode:false,box:null,group:'ground',on:false,view:{x:40,z:0,s:3},sel:null,selPt:-1,tool:null,overlay:false,undo:[],drag:null,pts:new Map(),pinch:null};
 const ec=$('ed'),ex=ec.getContext('2d');
 const TYPES={
  circle:{g:'ground',label:'Base area',make:(x,z)=>({shape:'circle',x,z,r:10,h:20,rough:false,tags:[]})},
@@ -908,7 +916,7 @@ const TYPES={
  rock:{g:'objects',label:'Rock',make:(x,z)=>({type:'rock',x,z,r:1.5,tags:['obstacle']})},
  nest:{g:'objects',label:'Nest tree',make:(x,z)=>({type:'nest',x,z,tags:['bird home','bonk target']})},
  tree:{g:'objects',label:'Tree',make:(x,z)=>({type:'tree',x,z,name:'',needs:[],story:'',tags:['narrator']})},
- statue:{g:'objects',label:'Statue',make:(x,z)=>({type:'statue',x,z,name:'',need:1,raises:'',tags:['story beat']})},
+ statue:{g:'objects',label:'Statue',make:(x,z)=>({type:'statue',x,z,name:'',need:1,raises:'',story:'',tags:['story beat']})},
  seed:{g:'quest',label:'Seed',make:(x,z)=>({type:'seed',x,z,tags:['collectible']})},
  birdseed:{g:'quest',label:'Bird seed',make:(x,z)=>({type:'birdseed',x,z,nest:'',zone:'',grab:6.5,tags:['timer']})},
  zone:{g:'quest',label:'Zone',make:(x,z)=>({type:'zone',x,z,r:4,need:2,target:'',tags:[]})},
@@ -935,15 +943,15 @@ function buildBar(){
  const btn=(t,fn,cls='')=>{const b=document.createElement('button');b.textContent=t;b.className=cls;b.onclick=fn;row.append(b);return b};
  const sep=()=>{const s=document.createElement('span');s.className='sep';row.append(s)};
  btn(NET.role==='solo'?'Close':'Back to the world',closeEditor,'ghost');sep();
- for(const [k,l] of [['ground','Ground'],['objects','Objects'],['quest','Quest']])btn(l,()=>{ed.group=k;ed.tool=null;buildBar();edInfo()},ed.group===k?'on':'');
- sep();btn('▼',()=>{if(ed.layer>0){ed.layer--;ed.sel=null;buildBar();renderProps();edDraw();edInfo()}});btn(layerName(ed.layer),()=>{ed.sel={k:'l'};renderProps();edDraw()},ed.sel&&ed.sel.k==='l'?'on':'');
- btn('▲',()=>{const top=Math.max(0,...level.ground.map(lay),...level.objects.map(lay));if(ed.layer<Math.min(9,top+1)){ed.layer++;ed.sel=null;buildBar();renderProps();edDraw();edInfo()}});
- sep();btn('Select',()=>{ed.boxMode=!ed.boxMode;ed.tool=null;buildBar();edInfo()},ed.boxMode?'on':'');
- row=r2b;for(const k of Object.keys(TYPES)){if(TYPES[k].g!==ed.group)continue;btn('+ '+TYPES[k].label,()=>{ed.tool=ed.tool===k?null:k;buildBar();edInfo()},ed.tool===k?'on':'')}
- if(ed.group==='quest')btn('Start point',()=>{ed.sel={k:'s'};ed.tool=null;const p=toS(level.spawn.x,level.spawn.z);renderProps();edDraw()});
+ btn('Story',()=>sgToggle(!ed.story),ed.story?'on':'');if(!ed.story)sep();
+ if(!ed.story)for(const [k,l] of [['ground','Ground'],['objects','Objects'],['quest','Quest']])btn(l,()=>{ed.group=k;ed.tool=null;buildBar();edInfo()},ed.group===k?'on':'');
+ if(!ed.story){sep();btn('▼',()=>{if(ed.layer>0){ed.layer--;ed.sel=null;buildBar();renderProps();edDraw();edInfo()}});btn(layerName(ed.layer),()=>{ed.sel={k:'l'};renderProps();edDraw()},ed.sel&&ed.sel.k==='l'?'on':'');
+ btn('▲',()=>{const top=Math.max(0,...level.ground.map(lay),...level.objects.map(lay));if(ed.layer<Math.min(9,top+1)){ed.layer++;ed.sel=null;buildBar();renderProps();edDraw();edInfo()}});}
+ if(!ed.story){sep();btn('Select',()=>{ed.boxMode=!ed.boxMode;ed.tool=null;buildBar();edInfo()},ed.boxMode?'on':'')}
+ row=r2b;if(!ed.story)for(const k of Object.keys(TYPES)){if(TYPES[k].g!==ed.group)continue;btn('+ '+TYPES[k].label,()=>{ed.tool=ed.tool===k?null:k;buildBar();edInfo()},ed.tool===k?'on':'')}
+ if(ed.group==='quest'&&!ed.story)btn('Start point',()=>{ed.sel={k:'s'};ed.tool=null;const p=toS(level.spawn.x,level.spawn.z);renderProps();edDraw()});
  row=r1b;sep();btn('Undo',()=>{const s=ed.undo.pop();if(s){level=JSON.parse(s);ed.sel=null;renderProps();changed()}});
- btn(ed.overlay?'Normal view':'Purpose map',()=>{ed.overlay=!ed.overlay;buildBar();edDraw()},ed.overlay?'on':'');
- btn('Fit',()=>{fitView();edDraw()});sep();
+ if(!ed.story){btn(ed.overlay?'Normal view':'Purpose map',()=>{ed.overlay=!ed.overlay;buildBar();edDraw()},ed.overlay?'on':'');btn('Fit',()=>{fitView();edDraw()})}sep();
  btn('Play here',()=>{const g=evalGround(ed.view.x,ed.view.z,ed.layer)[0];playFromEditor(g!==VOID?{x:ed.view.x,z:ed.view.z,yaw:level.spawn.yaw,layer:ed.layer}:null)},'primary');
  btn('Play from start',()=>playFromEditor(null));
  btn('Level file',()=>{$('fileTxt').value=JSON.stringify(level,null,1);$('fileMsg').textContent='';$('file').classList.remove('hidden')});
@@ -964,7 +972,7 @@ const hCol=(h,rough,a=1)=>{const t=clamp((h+15)/45,0,1),l=18+t*40;return`hsla(${
 const heatCol=n=>n>=3?'#E24B4A':n===2?'#EF9F27':n===1?'#378ADD':'#555';
 function rectCorners(a){const r=a.rot*D2R,fx=Math.sin(r),fz=Math.cos(r),rx=fz,rz=-fx;return[[-1,-1],[1,-1],[1,1],[-1,1]].map(([s,t])=>[a.x+fx*a.l/2*t+rx*a.w/2*s,a.z+fz*a.l/2*t+rz*a.w/2*s])}
 function edDraw(){
- if(!ed.on)return;const r=ec.getBoundingClientRect(),W2=r.width,H2=r.height,s=ed.view.s;ex.clearRect(0,0,W2,H2);ex.fillStyle='#141127';ex.fillRect(0,0,W2,H2);
+ if(!ed.on)return;$('sg').classList.toggle('hidden',!ed.story);if(ed.story)sgRender();const r=ec.getBoundingClientRect(),W2=r.width,H2=r.height,s=ed.view.s;ex.clearRect(0,0,W2,H2);ex.fillStyle='#141127';ex.fillRect(0,0,W2,H2);
  // grid every 10 m
  ex.strokeStyle='rgba(255,255,255,.05)';ex.lineWidth=1;const [gx0,gz0]=toW(0,0),[gx1,gz1]=toW(W2,H2);for(let x=Math.floor(gx0/10)*10;x<gx1;x+=10){const [sx]=toS(x,0);ex.beginPath();ex.moveTo(sx,0);ex.lineTo(sx,H2);ex.stroke()}for(let z=Math.floor(gz0/10)*10;z<gz1;z+=10){const [,sy]=toS(0,z);ex.beginPath();ex.moveTo(0,sy);ex.lineTo(W2,sy);ex.stroke()}
  // ground areas in order (later ones on top, as in the game)
@@ -1004,8 +1012,8 @@ function edDraw(){
  // centre cross ("Play here" starts here)
  ex.strokeStyle='rgba(255,255,255,.5)';ex.lineWidth=1;ex.beginPath();ex.moveTo(W2/2-8,H2/2);ex.lineTo(W2/2+8,H2/2);ex.moveTo(W2/2,H2/2-8);ex.lineTo(W2/2,H2/2+8);ex.stroke();
 }
-function edInfo(){$('edInfo').textContent=ed.tool?`Tap the map to place on ${layerName(ed.layer)}: ${TYPES[ed.tool].label}`:`${layerName(ed.layer)} · ${ed.boxMode?'Select: tap things or drag a box to pick several · ':''}drag to move things or pan · pinch or scroll to zoom · centre ${Math.round(ed.view.x)}, ${Math.round(ed.view.z)} · ${level.ground.length} areas, ${level.objects.length} objects`}
-function edWarn(){const w=[];const ids=new Set([...level.ground,...level.objects].map(o=>o.id).filter(Boolean));let untagged=0;for(const o of [...level.ground,...level.objects])if(!(o.tags||[]).length)untagged++;if(untagged)w.push(`${untagged} element${untagged>1?'s':''} without a purpose`);for(const o of level.objects){if(o.type==='zone'&&o.target&&!ids.has(o.target))w.push(`zone ${o.id||''} targets missing "${o.target}"`);if(o.type==='birdseed'&&(!ids.has(o.nest)||!ids.has(o.zone)))w.push(`bird seed ${o.id||''} needs a nest and a zone`);if(o.type==='statue'&&o.raises&&!ids.has(o.raises))w.push(`statue raises missing "${o.raises}"`);if(o.type==='tree'&&Array.isArray(o.needs))for(const id of o.needs)if(!ids.has(id))w.push(`${o.name||'tree'} waits for missing "${id}"`)}{const nSeeds=level.objects.filter(x=>x.type==='seed'||x.type==='birdseed').length,sts=level.objects.filter(x=>x.type==='statue'),need=sts.reduce((t,o)=>t+(o.need??nSeeds),0);if(sts.length&&need>nSeeds)w.push(`the stone witches need ${need} seeds together, the level has ${nSeeds}: players can get stuck`)}$('edWarn').textContent=w.join(' · ')}
+function edInfo(){$('edInfo').textContent=ed.story?'':ed.tool?`Tap the map to place on ${layerName(ed.layer)}: ${TYPES[ed.tool].label}`:`${layerName(ed.layer)} · ${ed.boxMode?'Select: tap things or drag a box to pick several · ':''}drag to move things or pan · pinch or scroll to zoom · centre ${Math.round(ed.view.x)}, ${Math.round(ed.view.z)} · ${level.ground.length} areas, ${level.objects.length} objects`}
+function edWarn(){const w=[];const ids=new Set([...level.ground,...level.objects].map(o=>o.id).filter(Boolean));let untagged=0;for(const o of [...level.ground,...level.objects])if(!(o.tags||[]).length)untagged++;if(untagged)w.push(`${untagged} element${untagged>1?'s':''} without a purpose`);for(const o of level.objects){if(o.type==='zone'&&o.target&&!ids.has(o.target))w.push(`zone ${o.id||''} targets missing "${o.target}"`);if(o.type==='birdseed'&&(!ids.has(o.nest)||!ids.has(o.zone)))w.push(`bird seed ${o.id||''} needs a nest and a zone`);if(o.type==='statue'&&o.raises&&!ids.has(o.raises))w.push(`statue raises missing "${o.raises}"`);if(o.type==='tree'&&Array.isArray(o.needs))for(const id of o.needs)if(!ids.has(id))w.push(`${o.name||'tree'} waits for missing "${id}"`)}{const nSeeds=level.objects.filter(x=>x.type==='seed'||x.type==='birdseed').length,sts=level.objects.filter(x=>x.type==='statue'),need=sts.reduce((t,o)=>t+(o.need??nSeeds),0);if(sts.length&&need>nSeeds)w.push(`the stone witches need ${need} seeds together, the level has ${nSeeds}: players can get stuck`)}try{w.push(...sgBuild().warn)}catch(e){console.warn(e)}$('edWarn').textContent=w.join(' · ')}
 // hit testing
 function hitObj(sx,sy){for(let i=level.objects.length-1;i>=0;i--){const o=level.objects[i];if(lay(o)!==ed.layer)continue;const [x,y]=toS(o.x,o.z),rad=Math.max(12,(o.r||0)*ed.view.s*(o.type==='zone'||o.type==='fence'?0.6:1));if(Math.hypot(sx-x,sy-y)<rad)return i}return -1}
 function hitGround(wx,wz){for(let i=level.ground.length-1;i>=0;i--)if(lay(level.ground[i])===ed.layer&&areaHit(level.ground[i],wx,wz))return i;return -1}
@@ -1048,13 +1056,13 @@ const edUp=e=>{ed.pts.delete(e.pointerId);if(ed.pts.size<2)ed.pinch=null;const D
 ec.addEventListener('pointerup',edUp);ec.addEventListener('pointercancel',edUp);
 ec.addEventListener('wheel',e=>{e.preventDefault();const [wx,wz]=toW(e.offsetX,e.offsetY);ed.view.s=clamp(ed.view.s*Math.exp(-e.deltaY*0.0015),0.3,30);const [nx,nz]=toW(e.offsetX,e.offsetY);ed.view.x+=wx-nx;ed.view.z+=wz-nz;edDraw();edInfo()},{passive:false});
 addEventListener('keydown',e=>{if(!ed.on||['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return;if((e.key==='Delete'||e.key==='Backspace')&&ed.sel)delSel();if((e.ctrlKey||e.metaKey)&&e.key==='z'){const s=ed.undo.pop();if(s){level=JSON.parse(s);ed.sel=null;renderProps();changed()}}});
-function delSel(){if(!ed.sel||ed.sel.k==='s'||ed.sel.k==='l')return;pushUndo();if(ed.sel.k==='m'){for(const k of ['g','o']){const arr=k==='g'?level.ground:level.objects;ed.multi.filter(r=>r.k===k).map(r=>r.i).sort((a,b)=>b-a).forEach(i=>arr.splice(i,1))}ed.sel=null;renderProps();changed();return}if(ed.sel.k==='g')level.ground.splice(ed.sel.i,1);else level.objects.splice(ed.sel.i,1);ed.sel=null;renderProps();changed()}
+function delSel(){if(ed.story||!ed.sel||ed.sel.k==='s'||ed.sel.k==='l')return;pushUndo();if(ed.sel.k==='m'){for(const k of ['g','o']){const arr=k==='g'?level.ground:level.objects;ed.multi.filter(r=>r.k===k).map(r=>r.i).sort((a,b)=>b-a).forEach(i=>arr.splice(i,1))}ed.sel=null;renderProps();changed();return}if(ed.sel.k==='g')level.ground.splice(ed.sel.i,1);else level.objects.splice(ed.sel.i,1);ed.sel=null;renderProps();changed()}
 // properties sheet
 const FIELDS={hill:['x','z','r','h','h0','soft'],ridge:['w','side','h0'],circle:['x','z','r','h'],rect:['x','z','w','l','rot','h0','h1'],path:['w'],rock:['x','z','r'],seed:['x','z'],zone:['x','z','r','need'],fence:['x','z','r'],gate:['x','z','w','rot'],nest:['x','z'],birdseed:['x','z','grab'],statue:['x','z','need'],tree:['x','z']};
 const REFS={zone:[['target','Triggers']],birdseed:[['nest','Nest'],['zone','Start zone']],statue:[['raises','Raises']]};
 const NAMES={soft:'softness 0–1',side:'side slope',x:'x',z:'z',r:'radius',h:'height',w:'width',l:'length',rot:'direction°',h0:'start h',h1:'end h',need:'witches',grab:'bird returns (s)'};
 function renderProps(){
- const p=$('props');p.replaceChildren();
+ const p=$('props');p.replaceChildren();if(ed.story){sgProps(p);return}
  if(!ed.sel){const d=document.createElement('div');d.className='muted';d.textContent='Nothing selected. Tap an area or object to edit it, or pick something from the toolbar to place it. Areas later in the list sit on top of earlier ones. Dashed areas are hidden until something raises them.';p.append(d);return}
  const row=document.createElement('div');row.className='row';p.append(row);
  if(ed.sel.k==='l'){const t=document.createElement('span');t.className='title';t.textContent=layerName(ed.layer);row.append(t);const L=level.layers||(level.layers={}),obj=L[ed.layer]||(L[ed.layer]={base:0});
@@ -1078,7 +1086,7 @@ function renderProps(){
  const sel=(key,label)=>{const l=document.createElement('label');l.textContent=label;const s=document.createElement('select');const ids=[...level.ground,...level.objects].map(o=>o.id).filter(Boolean);for(const id of ['',...ids]){const o=document.createElement('option');o.value=id;o.textContent=id||'—';s.append(o)}s.value=it[key]||'';s.onchange=()=>{pushUndo();it[key]=s.value;changed()};l.append(s);row.append(l)};
  const onLayer=()=>{const v=clamp(Math.round(it.layer||0),0,9);if(v)it.layer=v;else delete it.layer;ed.layer=v;buildBar();edInfo()};
  if(kind==='spawn'){num('x','x');num('z','z');num('yaw','facing°');num('layer','layer',it,onLayer)}
- else{txt('id','id');const sh=SHAPERS.includes(it.shape);if(kind==='statue'){txt('name','name');txt('color','robe colour')}if(kind==='tree'){txt('name','name');txt('story','story (| between lines)','wide');const l=document.createElement('label');l.textContent='waits for';row.append(l);const sts=level.objects.filter(o=>o.type==='statue');if(!sts.length)l.textContent='waits for: no statues yet';
+ else{txt('id','id');const sh=SHAPERS.includes(it.shape);if(kind==='statue'){txt('name','name');txt('color','robe colour');txt('story','wake-up lines (| between lines)','wide')}if(kind==='tree'){txt('name','name');txt('story','story (| between lines)','wide');const l=document.createElement('label');l.textContent='waits for';row.append(l);const sts=level.objects.filter(o=>o.type==='statue');if(!sts.length)l.textContent='waits for: no statues yet';
   for(const so of sts){const c=document.createElement('label'),i=document.createElement('input');i.type='checkbox';i.checked=treeNeeds(it).includes(so.id);i.onchange=()=>{pushUndo();const n=new Set(treeNeeds(it));if(i.checked)n.add(so.id);else n.delete(so.id);it.needs=[...n];changed()};c.append(i,document.createTextNode(' '+(so.name||so.id)));row.append(c)}}for(const f of FIELDS[kind]||[])num(f,kind==='statue'&&f==='need'?'seeds needed':sh&&f==='h0'?'foot height':sh&&f==='h'?(kind==='hill'&&it.h<(it.h0??0)?'bottom height':'top height'):NAMES[f]);
   if(sh){const pick=(key,label,opts)=>{const l=document.createElement('label');l.textContent=label;const s2=document.createElement('select');s2.style.width='auto';for(const [v,t2] of opts){const o=document.createElement('option');o.value=v;o.textContent=t2;s2.append(o)}s2.value=it[key]||opts[0][0];s2.onchange=()=>{pushUndo();it[key]=s2.value;changed()};l.append(s2);row.append(l)};
    pick('mode','shapes the ground by',[['blend','blending into it'],['raise','raising it to at least'],['lower','lowering it to at most'],['add','adding on top']]);pick('rough','surface',[['keep','keep what is under'],['smooth','smooth'],['rough','rough']])}num('layer','layer',it,onLayer);for(const [k,lbl] of REFS[kind]||[])sel(k,lbl);if(ed.sel.k==='g'){if(!SHAPERS.includes(it.shape))chk('rough',' rough ground');chk('hidden',' hidden until raised')}if(kind==='seed')chk('hidden',' locked until a zone frees it');txt('tags','purposes','wide');if(it.grp){const d=document.createElement('div');d.className='muted';d.style.width='100%';d.textContent=`Part of group ${it.grp}. You are editing just this one.`;row.append(d)}}
@@ -1093,8 +1101,128 @@ function renderProps(){
 }
 $('fileClose').onclick=()=>$('file').classList.add('hidden');
 $('fileCopy').onclick=()=>{const t=$('fileTxt');t.select();(navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).then(()=>$('fileMsg').textContent='Copied.').catch(()=>{try{document.execCommand('copy');$('fileMsg').textContent='Copied.'}catch{$('fileMsg').textContent='Select the text and copy it by hand.'}})};
-$('fileLoad').onclick=()=>{try{const l=JSON.parse($('fileTxt').value);if(!l||!Array.isArray(l.ground)||!Array.isArray(l.objects)||!l.spawn)throw 0;l.version=1;pushUndo();level=l;ed.sel=null;renderProps();changed();fitView();edDraw();$('fileMsg').textContent='Level loaded.'}catch{$('fileMsg').textContent='That text is not a valid level file.'}};
+$('fileLoad').onclick=()=>{try{const l=JSON.parse($('fileTxt').value);if(!l||!Array.isArray(l.ground)||!Array.isArray(l.objects)||!l.spawn)throw 0;l.version=1;pushUndo();level=fixLevel(l);ed.sel=null;renderProps();changed();fitView();edDraw();$('fileMsg').textContent='Level loaded.'}catch{$('fileMsg').textContent='That text is not a valid level file.'}};
 $('fileReset').onclick=()=>{pushUndo();level=defaultLevel();ed.sel=null;renderProps();changed();fitView();edDraw();$('fileTxt').value=JSON.stringify(level,null,1);$('fileMsg').textContent='Default grove restored. Undo brings your level back.'};
+
+// ================= STORY GRAPH (editor: how the quests lead to each other, built from the level data; for reviewing the story)
+// Steps: rings (zones), wind seeds, nest trees, fences, gates, hidden ground, stone witches, great trees. Solid arrow = triggers / is needed.
+// Seeds are a shared count: a seed tagged with a witch's name ("for Wren") gets a dashed suggested link to her; untagged seeds join the merge line.
+const SG={W:156,H:50,GAP:22,ROW:96,BUS:44,PAD:20};
+let SGL=null; // last built graph
+const sgEsc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const sgCut=(t,n)=>t.length>n?t.slice(0,n-1)+'…':t;
+// witches a tag names: her full name, or the first word of it ("Wren"), any case
+function tagWitches(t,sts){const tl=String(t).toLowerCase();return sts.filter(st=>{const n=(st.name||'').trim().toLowerCase();if(!n)return false;if(tl.includes(n))return true;const f=n.split(/\s+/)[0].replace(/[^\p{L}\p{N}]/gu,'');return f.length>2&&f!=='the'&&new RegExp('(^|[^\\p{L}\\p{N}])'+f+'($|[^\\p{L}\\p{N}])','u').test(tl)})}
+const seedTotal=()=>level.objects.filter(o=>o.type==='seed'||o.type==='birdseed').length;
+function sgBuild(){
+ const N=new Map(),E=[],warn=[],sts=level.objects.filter(o=>o.type==='statue'),seeds=level.objects.filter(o=>o.type==='seed'||o.type==='birdseed'),nSeeds=seeds.length;
+ const add=(key,kind,o,ref)=>{let n=N.get(key);if(!n){n={key,kind,o,ref,bad:[],row:0,x:0};N.set(key,n)}return n};
+ const nodeOf=o=>{const i=level.objects.indexOf(o);if(i>=0)return add('o:'+i,o.type,o,{k:'o',i});const j=level.ground.indexOf(o);return add('g:'+j,'ground',o,{k:'g',i:j})};
+ const ref=id=>{const o=byId(id);if(o)return nodeOf(o);const n=add('x:'+id,'missing',{id},null);if(!n.bad.length)n.bad.push(`nothing called "${id}" in the level`);return n};
+ const link=(a,b,dash)=>{if(a&&b&&a!==b&&!E.some(e=>e.a===a&&e.b===b))E.push({a,b,dash:!!dash})};
+ for(const o of level.objects)if(['zone','seed','birdseed','statue','tree','gate'].includes(o.type))nodeOf(o);
+ for(const a of level.ground)if(a.hidden)nodeOf(a);
+ const OK_TARGET=n=>n.kind==='seed'||n.kind==='gate'||n.kind==='fence'||n.kind==='missing'||n.kind==='ground'&&n.o.hidden;
+ for(const o of level.objects){const n=N.get('o:'+level.objects.indexOf(o));
+  if(o.type==='zone'){if(!o.target)n.bad.push('triggers nothing');else{const t=ref(o.target);link(n,t);if(!OK_TARGET(t))n.bad.push(`a ring can't trigger ${t.kind==='ground'?'ground that is not hidden':'a '+t.kind}`)}}
+  if(o.type==='birdseed'){if(o.nest)link(ref(o.nest),n);else n.bad.push('no nest tree');if(o.zone)link(ref(o.zone),n);else n.bad.push('no start ring')}
+  if(o.type==='statue'&&o.raises){const t=ref(o.raises);link(n,t);if(t.kind!=='missing'&&!(t.kind==='ground'&&t.o.hidden))n.bad.push(`"${o.raises}" is not hidden ground`)}
+  if(o.type==='tree')for(const id of treeNeeds(o))link(ref(id),n)}
+ // a fence around a nest tree guards it
+ for(const f of [...N.values()].filter(n=>n.kind==='fence'))for(const ne of level.objects)if(ne.type==='nest'&&lay(ne)===lay(f.o)&&Math.hypot(ne.x-f.o.x,ne.z-f.o.z)<=(f.o.r||0)+1)link(f,nodeOf(ne));
+ const grounds=[...N.values()].filter(n=>n.kind==='ground');
+ // seeds and witches
+ const pool=[];
+ for(const sd of seeds){const n=nodeOf(sd),ws=new Set();for(const t of sd.tags||[]){const h=tagWitches(t,sts);h.forEach(w=>ws.add(w));if(!h.length&&/^for\s+\S/i.test(t)){n.bad.push(`"${t}" names no stone witch`);warn.push(`seed ${sd.id||''}: "${t}" names no stone witch`)}}
+  if(ws.size)for(const w of ws)link(n,nodeOf(w),true);else pool.push(n);
+  if(sd.type==='seed'&&sd.hidden&&!E.some(e=>e.b===n&&e.a.kind==='zone')){n.bad.push('caged, and no ring frees it');warn.push(`seed ${sd.id||''} is caged and no ring frees it`)}}
+ for(const w of sts){const n=nodeOf(w),k=E.filter(e=>e.dash&&e.b===n).length,need=Math.min(nSeeds,w.need??nSeeds);if(k>need){const m=`${k} seeds are tagged for ${w.name||w.id}, she needs ${need}`;n.bad.push(m);warn.push(m)}}
+ for(const g of grounds)if(!E.some(e=>e.b===g)){g.bad.push('stays hidden: nothing raises it');warn.push(`hidden ground ${g.o.id||''} is never raised`)}
+ if(pool.length&&sts.length){const m=add('merge','merge',{},null);for(const s of pool)link(s,m);for(const w of sts)link(m,nodeOf(w))}
+ // a step standing on hidden ground comes after that ground rises (unless it is needed to raise it, e.g. a seed in the valley the ramp later spans)
+ const leads=(a,b)=>{const st=[a],seen=new Set([a]);while(st.length){const u=st.pop();if(u===b)return true;for(const e of E)if(e.a===u&&!seen.has(e.b)){seen.add(e.b);st.push(e.b)}}return false};
+ for(const n of [...N.values()])if(n.o.x!==undefined&&n.kind!=='ground'&&n.kind!=='missing')for(const g of grounds)if(lay(g.o)===lay(n.o)&&areaHit(g.o,n.o.x,n.o.z)&&!leads(n,g))link(g,n);
+ // every highlight is a co-op condition first: a blue "all gather" step feeds the witch waking / the tree reviving
+ for(const n of [...N.values()])if(n.kind==='statue'||n.kind==='tree'){const g=add('gt:'+n.key,'gather',n.o,n.ref);g.of=n;for(const e of E)if(e.b===n)e.b=g;E.push({a:g,b:n,dash:false})}
+ // drop a solid arrow when a longer solid path already says the same (ring → fence → nest → seed makes ring → seed redundant)
+ const solid=e=>!e.dash&&e.a.kind!=='merge'&&e.b.kind!=='merge';
+ const reach=(a,b,skip)=>{const st=[a],seen=new Set([a]);while(st.length){const u=st.pop();for(const e of E)if(e!==skip&&solid(e)&&e.a===u&&!seen.has(e.b)){if(e.b===b)return true;seen.add(e.b);st.push(e.b)}}return false};
+ for(const e of [...E])if(solid(e)&&reach(e.a,e.b,e))E.splice(E.indexOf(e),1);
+ // rows: longest path from the start, then pull each step down next to what it leads to
+ const nodes=[...N.values()],memo=new Map(),on=new Set(),span=e=>e.dash&&N.has('merge')?2:1; // tagged seeds sit beside untagged ones, above the merge line
+ const depth=n=>{if(memo.has(n))return memo.get(n);if(on.has(n))return 0;on.add(n);let d=0;for(const e of E)if(e.b===n)d=Math.max(d,depth(e.a)+span(e));on.delete(n);memo.set(n,d);return d};
+ nodes.forEach(n=>n.row=depth(n));
+ [...nodes].sort((a,b)=>b.row-a.row).forEach(n=>{const o=E.filter(e=>e.a===n&&e.b.row>n.row).map(e=>e.b.row-span(e)+1);if(o.length)n.row=Math.max(n.row,Math.min(...o)-1)});
+ const used=[...new Set(nodes.map(n=>n.row))].sort((a,b)=>a-b);nodes.forEach(n=>n.row=used.indexOf(n.row));
+ // long arrows get waypoints in the rows they cross, so they can bend around steps
+ const R=used.map(()=>[]),wx=n=>n.o.x!==undefined?n.o.x:n.o.pts?anchor(n.o)[0]:0;
+ nodes.forEach(n=>{n.wx=wx(n);R[n.row].push(n)});
+ for(const e of E){e.pts=[e.a];for(let r=e.a.row+1;r<e.b.row;r++){const d={kind:'dummy',row:r,wx:e.a.wx,x:0,o:{}};R[r].push(d);e.pts.push(d)}e.pts.push(e.b)}
+ const up=new Map(),dn=new Map(),adj=(m,a,b)=>{if(!m.has(a))m.set(a,[]);m.get(a).push(b)};
+ for(const e of E)for(let i=0;i<e.pts.length-1;i++){const p=e.pts[i],q=e.pts[i+1];if(q.row>p.row){adj(dn,p,q);adj(up,q,p)}}
+ // order within rows: world position first (west to east), then a few barycentre sweeps against crossings
+ R.forEach(row=>{row.sort((a,b)=>a.wx-b.wx);row.forEach((n,i)=>n.ord=i)});
+ const seq=down=>down?R.map((_,i)=>i):R.map((_,i)=>R.length-1-i);
+ for(let it=0;it<8;it++){const down=it%2===0;for(const r of seq(down)){const row=R[r],nb=down?up:dn;row.forEach(n=>{const l=nb.get(n);n.bc=l&&l.length?l.reduce((t,m)=>t+m.ord,0)/l.length:n.ord});row.sort((a,b)=>a.bc-b.bc);row.forEach((n,i)=>n.ord=i)}}
+ // x: start packed, then pull each step under what feeds it (and over what it feeds), keeping order and spacing
+ const w=n=>n.kind==='dummy'||n.kind==='merge'?10:SG.W;
+ const pack=row=>{for(let i=1;i<row.length;i++){const m=row[i-1].x+(w(row[i-1])+w(row[i]))/2+SG.GAP;if(row[i].x<m)row[i].x=m}};
+ R.forEach(row=>{row.forEach(n=>n.x=0);pack(row)});
+ for(let it=0;it<10;it++){const down=it%2===0;for(const r of seq(down)){const row=R[r],nb=down?up:dn;const want=row.map(n=>{const l=nb.get(n);return l&&l.length?l.reduce((t,m)=>t+m.x,0)/l.length:n.x});row.forEach((n,i)=>n.x=want[i]);pack(row);const sh=(want.reduce((a,b)=>a+b,0)-row.reduce((t,n)=>t+n.x,0))/row.length;row.forEach(n=>n.x+=sh)}}
+ let x0=1e9,x1=-1e9;R.flat().forEach(n=>{x0=Math.min(x0,n.x-w(n)/2);x1=Math.max(x1,n.x+w(n)/2)});R.flat().forEach(n=>n.x+=SG.PAD-x0);
+ // y: rows that only carry the merge line are short
+ let y=SG.PAD;const rowY=R.map(row=>{const top=y,thin=row.every(n=>n.kind==='merge'||n.kind==='dummy');y+=thin?SG.BUS:SG.ROW;return{top,cy:top+(thin?SG.BUS-SG.ROW+SG.H:SG.H)/2,thin}});
+ R.forEach((row,r)=>row.forEach(n=>{n.y=rowY[r].thin?rowY[r].cy:rowY[r].top;n.cy=rowY[r].cy}));
+ return{N,E,R,warn,w:x1-x0+2*SG.PAD,h:y-SG.ROW+SG.H+SG.PAD};
+}
+function sgLabel(n){const o=n.o,need=Math.min(seedTotal(),o.need??seedTotal()),pl=(k,a,b)=>k===1?a:b;
+ switch(n.kind){
+  case'zone':return[`Ring · ${o.need} ${pl(o.need,'witch','witches')}`,o.id||''];
+  case'seed':return['Wind seed',(o.id||'')+(o.hidden?' · caged':'')];
+  case'birdseed':return['Wind seed',(o.id||'')+' · bird drops it'];
+  case'nest':return['Nest tree','bonk it · '+(o.id||'')];
+  case'fence':return['Fence','lowered · '+(o.id||'')];
+  case'gate':return['Gate','opens · '+(o.id||'')];
+  case'ground':return['Ground rises',o.id||''];
+  case'gather':return n.of.kind==='tree'?['All gather','at the crown']:['All gather',`with ${need} ${pl(need,'seed','seeds')}`];
+  case'statue':return[o.name||o.id||'Stone witch','wakes'];
+  case'tree':return[o.name||o.id||'Great tree','revives'];
+  case'missing':return['Missing',o.id||''];
+ }return[n.kind,'']}
+const SG_COL={zone:['#1c3149','#8fd0ff'],seed:['#3b3217','#ffd27a'],birdseed:['#3b3217','#ffd27a'],nest:['#33261a','#c49a6c'],fence:['#33261a','#c49a6c'],gate:['#2b2147','#c9a5ff'],ground:['#1d3423','#7fd08a'],statue:['#2d2446','#d8c8ff'],gather:['#1c3149','#8fd0ff'],tree:['#173a24','#5fd07a'],missing:['#3a1a1e','#ff6b6b']};
+function sgRender(){
+ const g=sgBuild();SGL=g;const box=$('sg');const P=[],B=[];
+ const pt=(p,end)=>p.kind==='dummy'?[p.x,p.cy]:[p.x,end?p.y:p.y+SG.H];
+ for(const e of g.E){const q=e.pts.map((p,i)=>i===0?pt(p,false):i===e.pts.length-1?pt(p,true):pt(p));
+  if(e.a.kind==='merge'){q[0]=[q[1][0],e.a.cy];B.push(q[0][0])}if(e.b.kind==='merge'){const l=q.length-1;q[l]=[q[l-1][0],e.b.cy];B.push(q[l][0])}
+  let d=`M${q[0][0].toFixed(1)} ${q[0][1].toFixed(1)}`;for(let i=1;i<q.length;i++){const [ax,ay]=q[i-1],[bx,by]=q[i],my=(ay+by)/2;d+=` C${ax.toFixed(1)} ${my.toFixed(1)} ${bx.toFixed(1)} ${my.toFixed(1)} ${bx.toFixed(1)} ${by.toFixed(1)}`}
+  const col=e.b.kind==='missing'?'#ff6b6b':e.dash?'#ffd27a':e.a.kind==='merge'||e.b.kind==='merge'?'#ffd27a':'rgba(244,238,255,.55)';
+  P.push(`<path d="${d}" fill="none" stroke="${col}" stroke-width="${e.dash?1.6:1.4}"${e.dash?' stroke-dasharray="6 5"':''}${e.b.kind==='merge'?'':` marker-end="url(#sgA${e.dash||e.a.kind==='merge'?'g':e.b.kind==='missing'?'r':''})"`}/>`)}
+ const merge=g.N.get('merge');if(merge&&B.length){const a=Math.min(...B),b=Math.max(...B);P.push(`<line x1="${a-6}" y1="${merge.cy}" x2="${b+6}" y2="${merge.cy}" stroke="#ffd27a" stroke-width="3" stroke-linecap="round"/><text x="${b+12}" y="${merge.cy+4}" class="sgS" fill="#ffd27a">any seed, any witch</text>`)}
+ const nodes=[...g.N.values()].filter(n=>n.kind!=='merge').map(n=>{const [fill,line]=SG_COL[n.kind]||['#222','#888'],[t,s]=sgLabel(n),bad=n.bad.length,sel=ed.sgSel===n.key||!!n.of&&ed.sgSel===n.of.key,x=n.x-SG.W/2;
+  return`<g data-k="${sgEsc(n.key)}" class="sgN"><rect x="${x}" y="${n.y}" width="${SG.W}" height="${SG.H}" rx="10" fill="${fill}" stroke="${sel?'#ffb347':bad?'#ff6b6b':line}" stroke-width="${sel?3:bad?2:1.2}"${n.kind==='missing'?' stroke-dasharray="5 4"':''}/>${n.kind==='statue'?`<circle cx="${x+13}" cy="${n.y+17}" r="4.5" fill="${sgEsc(n.o.color||'#b9a7d6')}"/>`:''}<text x="${n.x}" y="${n.y+20}" class="sgT" text-anchor="middle">${sgEsc(sgCut(t,19))}</text><text x="${n.x}" y="${n.y+38}" class="sgS" text-anchor="middle">${sgEsc(sgCut(s,24))}</text>${bad?`<circle cx="${x+SG.W-2}" cy="${n.y+2}" r="8" fill="#ff6b6b"/><text x="${x+SG.W-2}" y="${n.y+6.5}" text-anchor="middle" class="sgT" fill="#2a0a0a">!</text>`:''}</g>`}).join('');
+ const mk=(id,c)=>`<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1L9 5L1 9" fill="none" stroke="${c}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker>`;
+ const empty=!g.N.size?`<p class="sgEmpty">No quest steps yet. Place rings, seeds, stone witches and a great tree, and the story graph builds itself.</p>`:'';
+ const gw=Math.ceil(g.w+(merge?140:0));box.innerHTML=`${empty}<svg width="${gw}" height="${Math.ceil(g.h)}" viewBox="0 0 ${gw} ${Math.ceil(g.h)}" xmlns="http://www.w3.org/2000/svg"><defs>${mk('sgA','rgba(244,238,255,.7)')}${mk('sgAg','#ffd27a')}${mk('sgAr','#ff6b6b')}</defs>${P.join('')}${nodes}</svg>`;
+}
+$('sg').addEventListener('click',e=>{const t=e.target.closest('[data-k]'),n=t&&SGL&&SGL.N.get(t.dataset.k);ed.sgSel=n?(n.of||n).key:null;renderProps();sgRender()});
+function sgToggle(on){ed.story=on;if(!on)ed.sgSel=null;else{ed.tool=null;ed.box=null}buildBar();renderProps();edDraw();edInfo()}
+function sgShowOnMap(n){if(!n||!n.ref)return;const it=n.ref.k==='o'?level.objects[n.ref.i]:level.ground[n.ref.i];if(!it)return;ed.layer=lay(it);const [x,z]=anchor(it);ed.view.x=x;ed.view.z=z;ed.view.s=Math.max(ed.view.s,3);ed.multi=[];ed.selPt=-1;ed.sel={k:n.ref.k,i:n.ref.i};sgToggle(false)}
+function sgProps(p){
+ const n=ed.sgSel&&SGL&&SGL.N.get(ed.sgSel);const d=(t,c='muted')=>{const x=document.createElement('div');x.className=c;x.textContent=t;p.append(x);return x};
+ if(!n){const r=document.createElement('div');r.className='row';const t=document.createElement('span');t.className='title';t.textContent='Story graph';r.append(t);p.append(r);
+  d('How the quests lead to each other, built from the level. Tap a step to read its lines or find it on the map. Solid arrows: triggers or is needed. Dashed gold: a seed tagged for a witch (e.g. "for Wren"); any seed can still wake any witch. Untagged seeds join the merge line. Red "!": something is broken.');return}
+ const [t0,s0]=sgLabel(n),row=document.createElement('div');row.className='row';p.append(row);const t=document.createElement('span');t.className='title';t.textContent=t0;row.append(t);
+ const sub=document.createElement('span');sub.className='muted';sub.textContent=s0;row.append(sub);
+ if(n.ref){const b=document.createElement('button');b.className='sm';b.textContent='Show on map';b.onclick=()=>sgShowOnMap(n);row.append(b)}
+ for(const m of n.bad)d('⚠ '+m,'sgBad');
+ if(n.kind==='statue'||n.kind==='tree'){const o=n.o,lab=document.createElement('label');lab.className='sgLab';lab.textContent=n.kind==='statue'?'Wake-up lines (one per row)':'Listen lines (one per row)';p.append(lab);
+  const ta=document.createElement('textarea');ta.className='sgTa';ta.rows=4;ta.value=String(o.story||'').split('|').map(s=>s.trim()).filter(Boolean).join('\n');
+  if(n.kind==='statue')ta.placeholder=statueLines({raises:o.raises}).join('\n');
+  ta.onchange=()=>{pushUndo();o.story=ta.value.split('\n').map(s=>s.trim()).filter(Boolean).join('|');changed();renderProps()};p.append(ta);
+  if(n.kind==='statue'&&!String(o.story||'').trim())d('No lines yet: she says the default shown above.');
+  if(n.kind==='tree')d('After the story the tree adds who is still missing. Its revival lines are still built into the game.')}
+}
 
 // ================= LOOP
 resize();buildTerrain();buildObjects();
