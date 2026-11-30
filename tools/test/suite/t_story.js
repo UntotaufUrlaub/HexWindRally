@@ -20,6 +20,18 @@ const ok=(c,m,x)=>{console.log((c?'PASS ':'FAIL ')+m+(x!==undefined?'  '+JSON.st
 ok(G.length===2&&G[0]<Y('Wren of the Leaves')[0]&&Y('Wren of the Leaves')[0]<=G[1]&&G[1]<Y('The Storyteller')[0],'each highlight has an All gather step right above it',G);
  const ov=[];for(let i=0;i<rows.length;i++)for(let j=i+1;j<rows.length;j++){const a=rows[i],c=rows[j];if(Math.abs(a.y-c.y)<50&&Math.abs(a.x-c.x)<156)ov.push([a.t,c.t])}ok(ov.length===0,'no steps overlap',ov);
  await p.screenshot({path:'/tmp/story1.png'});
+ // zoom: mouse wheel around the pointer, Fit to width; fold the panel
+ const zw=()=>p.evaluate(()=>+document.querySelector('#sg svg').getAttribute('width'));const w0=await zw();
+ await p.mouse.move(200,400);await p.mouse.wheel(0,400);await sleep(100);const w1=await zw();ok(w1<w0*0.9,'mouse wheel zooms the graph out',{w0,w1});
+ await p.evaluate(()=>[...document.querySelectorAll('#edBar button')].find(b=>b.textContent==='Fit').click());await sleep(50);
+ const fit=await p.evaluate(()=>({w:+document.querySelector('#sg svg').getAttribute('width'),cw:document.getElementById('sg').clientWidth}));ok(fit.w<=fit.cw&&fit.w>fit.cw-40,'Fit shows the whole width',fit);
+ const before=await p.evaluate(()=>document.getElementById('sg').clientHeight);
+ await p.click('#propsFold');await sleep(150);const fo=await p.evaluate(()=>({props:document.getElementById('props').classList.contains('hidden'),h:document.getElementById('sg').clientHeight,label:document.getElementById('propsFold').textContent}));
+ ok(fo.props&&fo.h>before+100&&/Panel/.test(fo.label),'folding the panel gives the graph the room',{before,...fo});
+ await p.screenshot({path:'/tmp/story-folded.png'});
+ await p.click('#propsFold');await sleep(100);ok(await p.evaluate(()=>!document.getElementById('props').classList.contains('hidden')),'unfold brings it back');
+ await p.evaluate(()=>{const b=document.getElementById('sg'),svg=b.querySelector('svg');const r=b.getBoundingClientRect();window.__z=1});
+ await p.evaluate(()=>{__t.ed.sgZ=1;__t.edDraw()});
  // tap Wren: her lines from the level, editable
  const wren=g.nodes.find(n=>/^Wren/.test(n.t)).k;
  await p.evaluate(k=>document.querySelector(`#sg [data-k="${k}"] rect`).dispatchEvent(new MouseEvent('click',{bubbles:true})),wren);await sleep(100);

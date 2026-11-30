@@ -85,7 +85,8 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 #edInfo{position:absolute;left:10px;bottom:8px;font-size:12px;color:var(--muted);pointer-events:none;text-shadow:0 1px 3px #000}
 #edSaved{position:absolute;left:10px;top:8px;font-size:12px;color:#9fe0a8;pointer-events:none;text-shadow:0 1px 3px #000}
 #edWarn{position:absolute;right:10px;top:8px;max-width:60%;font-size:12px;color:#ffb0a0;text-align:right;pointer-events:none;text-shadow:0 1px 3px #000}
-#sg{position:absolute;inset:0;overflow:auto;background:#141127;touch-action:pan-x pan-y;padding-top:26px;-webkit-overflow-scrolling:touch}
+#propsFold{position:absolute;right:10px;bottom:8px;z-index:2;min-height:32px;font-size:13px;padding:0 10px}
+#sg{position:absolute;inset:0;overflow:auto;background:#141127;touch-action:none;cursor:grab;padding-top:26px;-webkit-overflow-scrolling:touch}
 #sg svg{display:block;margin:0 auto}#sg .sgN{cursor:pointer}#sg .sgT{font:800 13px Nunito,sans-serif;fill:#f4eeff}#sg .sgS{font:700 11px Nunito,sans-serif;fill:#c3b9e3}
 #sg .sgEmpty{color:var(--muted);padding:40px 20px;text-align:center}
 #props .sgBad{color:#ffb0a0;font-weight:700;margin-top:6px}#props .sgLab{margin-top:10px}
@@ -187,7 +188,7 @@ service cloud.firestore {
 
 <section id="editor" class="hidden">
  <div id="edBar"></div>
- <div id="edWrap"><canvas id="ed"></canvas><div id="sg" class="hidden"></div><div id="edInfo"></div><div id="edSaved"></div><div id="edWarn"></div></div>
+ <div id="edWrap"><canvas id="ed"></canvas><div id="sg" class="hidden"></div><button id="propsFold" class="sm"></button><div id="edInfo"></div><div id="edSaved"></div><div id="edWarn"></div></div>
  <div id="props"></div>
 </section>
 <div id="file" class="hidden"><div class="panel"><h2>Level file</h2><p class="sub">Copy this text to save or share the level. Paste a level here and press Load to use it.</p><textarea id="fileTxt" spellcheck="false"></textarea><div class="row"><button id="fileCopy" class="primary">Copy</button><button id="fileLoad">Load pasted level</button><button id="fileReset">Reset to default grove</button><button id="fileClose" class="ghost">Close</button></div><p id="fileMsg" class="sub" style="margin:8px 0 0"></p></div></div>
@@ -904,7 +905,7 @@ function updateTiltTest(){if(!tiltTest||!tilt.ok)return;const v=tiltValues();$('
 $('contBtn').classList.toggle('hidden',!store.get('save',null));$('liftTick').style.left=(P.LIFT/P.VMAX*100)+'%';
 
 // ================= EDITOR (top-down; x to the right, z downward)
-const ed={story:false,sgSel:null,layer:0,multi:[],boxMode:false,box:null,group:'ground',on:false,view:{x:40,z:0,s:3},sel:null,selPt:-1,tool:null,overlay:false,undo:[],drag:null,pts:new Map(),pinch:null};
+const ed={story:false,sgSel:null,sgZ:store.get('sgZoom',1),fold:store.get('edFold',false),layer:0,multi:[],boxMode:false,box:null,group:'ground',on:false,view:{x:40,z:0,s:3},sel:null,selPt:-1,tool:null,overlay:false,undo:[],drag:null,pts:new Map(),pinch:null};
 const ec=$('ed'),ex=ec.getContext('2d');
 const TYPES={
  circle:{g:'ground',label:'Base area',make:(x,z)=>({shape:'circle',x,z,r:10,h:20,rough:false,tags:[]})},
@@ -951,7 +952,7 @@ function buildBar(){
  row=r2b;if(!ed.story)for(const k of Object.keys(TYPES)){if(TYPES[k].g!==ed.group)continue;btn('+ '+TYPES[k].label,()=>{ed.tool=ed.tool===k?null:k;buildBar();edInfo()},ed.tool===k?'on':'')}
  if(ed.group==='quest'&&!ed.story)btn('Start point',()=>{ed.sel={k:'s'};ed.tool=null;const p=toS(level.spawn.x,level.spawn.z);renderProps();edDraw()});
  row=r1b;sep();btn('Undo',()=>{const s=ed.undo.pop();if(s){level=JSON.parse(s);ed.sel=null;renderProps();changed()}});
- if(!ed.story){btn(ed.overlay?'Normal view':'Purpose map',()=>{ed.overlay=!ed.overlay;buildBar();edDraw()},ed.overlay?'on':'');btn('Fit',()=>{fitView();edDraw()})}sep();
+ if(!ed.story){btn(ed.overlay?'Normal view':'Purpose map',()=>{ed.overlay=!ed.overlay;buildBar();edDraw()},ed.overlay?'on':'');btn('Fit',()=>{fitView();edDraw()})}else btn('Fit',sgFit);sep();
  btn('Play here',()=>{const g=evalGround(ed.view.x,ed.view.z,ed.layer)[0];playFromEditor(g!==VOID?{x:ed.view.x,z:ed.view.z,yaw:level.spawn.yaw,layer:ed.layer}:null)},'primary');
  btn('Play from start',()=>playFromEditor(null));
  btn('Level file',()=>{$('fileTxt').value=JSON.stringify(level,null,1);$('fileMsg').textContent='';$('file').classList.remove('hidden')});
@@ -961,8 +962,11 @@ function releasePen(){if(NET.pen!==NET.myId)return;NET.pen=null;if(NET.role==='h
 function backToWorld(at){flushLevel();releasePen();ed.on=false;$('editor').classList.add('hidden');$('file').classList.add('hidden');$('hud').classList.remove('hidden');rebuildWorld();if(at){playFrom=at;respawn();playFrom=null}mode='play'}
 function closeEditor(){if(NET.role==='solo'){saveLevel();showMenu()}else backToWorld()}
 function playFromEditor(at){if(NET.role==='solo')startGame('edit',at);else backToWorld(at||level.spawn)}
-function openEditorNow(){mode='editor';ed.on=true;for(const s of ['menu','hud','endScreen'])$(s).classList.add('hidden');$('dlg').classList.add('hidden');dlg.active=false;$('editor').classList.remove('hidden');buildBar();edResize();if(!ed.fitted){fitView();ed.fitted=true}renderProps();edDraw();edWarn();edInfo()}
+function openEditorNow(){mode='editor';ed.on=true;for(const s of ['menu','hud','endScreen'])$(s).classList.add('hidden');$('dlg').classList.add('hidden');dlg.active=false;$('editor').classList.remove('hidden');setFold(ed.fold);buildBar();edResize();if(!ed.fitted){fitView();ed.fitted=true}renderProps();edDraw();edWarn();edInfo()}
 $('menuEdBtn').onclick=openEditor;
+// the properties panel folds away for a bigger map or graph (remembered on this device)
+function setFold(f){ed.fold=f;store.set('edFold',f);$('props').classList.toggle('hidden',f);$('propsFold').textContent=f?'▴ Panel':'▾ Panel'}
+$('propsFold').onclick=()=>setFold(!ed.fold);
 try{new ResizeObserver(()=>{if(ed.on)edResize()}).observe($('edWrap'))}catch{}$('edBtn').onclick=openEditor;
 function edResize(){const r=ec.getBoundingClientRect(),d=Math.min(devicePixelRatio,2);ec.width=Math.max(1,r.width*d);ec.height=Math.max(1,r.height*d);ex.setTransform(d,0,0,d,0,0);edDraw()}
 function fitView(){let x0=1e9,z0=1e9,x1=-1e9,z1=-1e9;for(const a of level.ground){const b=areaBox(a);x0=Math.min(x0,b[0]);z0=Math.min(z0,b[1]);x1=Math.max(x1,b[2]);z1=Math.max(z1,b[3])}if(x0>x1){x0=-50;z0=-50;x1=50;z1=50}const r=ec.getBoundingClientRect();ed.view.x=(x0+x1)/2;ed.view.z=(z0+z1)/2;ed.view.s=Math.min(r.width/(x1-x0+20),r.height/(z1-z0+20))||2}
@@ -1208,9 +1212,22 @@ function sgRender(){
   return`<g data-k="${sgEsc(n.key)}" class="sgN"><rect x="${x}" y="${n.y}" width="${SG.W}" height="${SG.H}" rx="10" fill="${fill}" stroke="${sel?'#ffb347':bad?'#ff6b6b':line}" stroke-width="${sel?3:bad?2:1.2}"${n.kind==='missing'?' stroke-dasharray="5 4"':''}/>${n.kind==='statue'?`<circle cx="${x+13}" cy="${n.y+17}" r="4.5" fill="${sgEsc(n.o.color||'#b9a7d6')}"/>`:''}<text x="${n.x}" y="${n.y+20}" class="sgT" text-anchor="middle">${sgEsc(sgCut(t,19))}</text><text x="${n.x}" y="${n.y+38}" class="sgS" text-anchor="middle">${sgEsc(sgCut(s,24))}</text>${bad?`<circle cx="${x+SG.W-2}" cy="${n.y+2}" r="8" fill="#ff6b6b"/><text x="${x+SG.W-2}" y="${n.y+6.5}" text-anchor="middle" class="sgT" fill="#2a0a0a">!</text>`:''}</g>`}).join('');
  const mk=(id,c)=>`<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1L9 5L1 9" fill="none" stroke="${c}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker>`;
  const empty=!g.N.size?`<p class="sgEmpty">No quest steps yet. Place rings, seeds, stone witches and a great tree, and the story graph builds itself.</p>`:'';
- const gw=Math.ceil(g.w+(merge?140:0));box.innerHTML=`${empty}<svg width="${gw}" height="${Math.ceil(g.h)}" viewBox="0 0 ${gw} ${Math.ceil(g.h)}" xmlns="http://www.w3.org/2000/svg"><defs>${mk('sgA','rgba(244,238,255,.7)')}${mk('sgAg','#ffd27a')}${mk('sgAr','#ff6b6b')}</defs>${P.join('')}${nodes}</svg>`;
+ const gw=Math.ceil(g.w+(merge?140:0));box.dataset.w=gw;box.dataset.h=Math.ceil(g.h);box.innerHTML=`${empty}<svg width="${Math.round(gw*ed.sgZ)}" height="${Math.round(g.h*ed.sgZ)}" viewBox="0 0 ${gw} ${Math.ceil(g.h)}" xmlns="http://www.w3.org/2000/svg"><defs>${mk('sgA','rgba(244,238,255,.7)')}${mk('sgAg','#ffd27a')}${mk('sgAr','#ff6b6b')}</defs>${P.join('')}${nodes}</svg>`;
 }
-$('sg').addEventListener('click',e=>{const t=e.target.closest('[data-k]'),n=t&&SGL&&SGL.N.get(t.dataset.k);ed.sgSel=n?(n.of||n).key:null;renderProps();sgRender()});
+$('sg').addEventListener('click',e=>{if(sgMoved){sgMoved=false;return}const t=e.target.closest('[data-k]'),n=t&&SGL&&SGL.N.get(t.dataset.k);ed.sgSel=n?(n.of||n).key:null;renderProps();sgRender()});
+// zoom: pinch or mouse wheel (around the fingers / pointer), drag to pan, Fit = whole width
+function sgZoomAt(cx,cy,nz){const box=$('sg'),svg=box.querySelector('svg');if(!svg)return;nz=clamp(nz,0.3,2.5);const z=ed.sgZ,r=svg.getBoundingClientRect(),ux=(cx-r.left)/z,uy=(cy-r.top)/z;ed.sgZ=nz;store.set('sgZoom',nz);
+ svg.setAttribute('width',Math.round(box.dataset.w*nz));svg.setAttribute('height',Math.round(box.dataset.h*nz));const r2=svg.getBoundingClientRect();box.scrollLeft+=r2.left+ux*nz-cx;box.scrollTop+=r2.top+uy*nz-cy}
+function sgFit(){const box=$('sg');const w=+box.dataset.w||1;const r=box.getBoundingClientRect();sgZoomAt(r.left,r.top,(box.clientWidth-16)/w);box.scrollLeft=0;box.scrollTop=0}
+const sgPts=new Map();let sgPinch=null,sgDrag=null,sgMoved=false;
+{const box=$('sg');
+ box.addEventListener('pointerdown',e=>{sgPts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(sgPts.size===2){const [a,b]=[...sgPts.values()];sgPinch={d:Math.hypot(a.x-b.x,a.y-b.y)||1,z:ed.sgZ};sgDrag=null;sgMoved=true}else if(sgPts.size===1){sgDrag={x:e.clientX,y:e.clientY,sl:box.scrollLeft,st:box.scrollTop};sgMoved=false}});
+ box.addEventListener('pointermove',e=>{if(!sgPts.has(e.pointerId))return;sgPts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(sgPinch&&sgPts.size===2){const [a,b]=[...sgPts.values()];sgZoomAt((a.x+b.x)/2,(a.y+b.y)/2,sgPinch.z*Math.hypot(a.x-b.x,a.y-b.y)/sgPinch.d);return}
+  if(sgDrag){const dx=e.clientX-sgDrag.x,dy=e.clientY-sgDrag.y;if(Math.hypot(dx,dy)>6)sgMoved=true;if(sgMoved){box.scrollLeft=sgDrag.sl-dx;box.scrollTop=sgDrag.st-dy}}});
+ const up=e=>{sgPts.delete(e.pointerId);if(sgPts.size<2)sgPinch=null;if(sgPts.size===1){const [a]=[...sgPts.values()];sgDrag={x:a.x,y:a.y,sl:box.scrollLeft,st:box.scrollTop}}if(!sgPts.size)sgDrag=null};
+ box.addEventListener('pointerup',up);box.addEventListener('pointercancel',up);box.addEventListener('pointerleave',up);
+ box.addEventListener('wheel',e=>{e.preventDefault();sgZoomAt(e.clientX,e.clientY,ed.sgZ*Math.exp(-e.deltaY*0.0015))},{passive:false})}
 function sgToggle(on){ed.story=on;if(!on)ed.sgSel=null;else{ed.tool=null;ed.box=null}buildBar();renderProps();edDraw();edInfo()}
 function sgShowOnMap(n){if(!n||!n.ref)return;const it=n.ref.k==='o'?level.objects[n.ref.i]:level.ground[n.ref.i];if(!it)return;ed.layer=lay(it);const [x,z]=anchor(it);ed.view.x=x;ed.view.z=z;ed.view.s=Math.max(ed.view.s,3);ed.multi=[];ed.selPt=-1;ed.sel={k:n.ref.k,i:n.ref.i};sgToggle(false)}
 function sgProps(p){
