@@ -502,11 +502,11 @@ const dz=(v,d)=>{const a=Math.abs(v);return a<d?0:Math.sign(v)*Math.min(1,(a-d)/
 function tiltValues(){const n=tilt.n,c=tilt,ln=Math.hypot(n.x,n.y),lc=Math.hypot(c.x,c.y);const roll=ln>2&&lc>2?Math.atan2(n.x*c.y-n.y*c.x,n.x*c.x+n.y*c.y):0;const pitch=Math.atan2(c.z,lc)-Math.atan2(n.z,ln);return{steer:dz(roll/0.42,0.06)*(settings.invS?-1:1),pull:dz(pitch/0.38,0.1)*(settings.invP?-1:1)}}
 function readInput(){
  let s=0,c=0;if(keys.has('ArrowLeft')||keys.has('KeyA'))s-=1;if(keys.has('ArrowRight')||keys.has('KeyD'))s+=1;if(keys.has('ArrowUp')||keys.has('KeyW'))c-=1;if(keys.has('ArrowDown')||keys.has('KeyS'))c+=1;
- if(s||c)return{steer:s,pull:c};if(drag.on)return{steer:clamp(drag.dx/60,-1,1),pull:clamp(drag.dy/60,-1,1)};if(tilt.ok)return tiltValues();return{steer:0,pull:0};
+ if(s||c)return{steer:s,pull:c};if(drag.on)return{steer:dz(clamp(drag.dx/60,-1,1),0.08),pull:dz(clamp(drag.dy/60,-1,1),0.08)};if(tilt.ok)return tiltValues();return{steer:0,pull:0};
 }
 
 // ================= FLIGHT MODEL
-const P={HOVER:0.8,ACC:9,ROUGH:0.55,GMAX:26,GMAX_ROUGH:16,FRICT:3,BRAKE:12,TAKEOFF:13,LIFT:11,CLIMB:13,DIVE:14,DRAG:0.8,COST:0.55,VMAX:42,SLOPE:9};
+const P={HOVER:0.8,ACC:9,ROUGH:0.55,GMAX:26,GMAX_ROUGH:16,FRICT:3,BRAKE:12,TAKEOFF:13,LIFT:11,CLIMB:13,DIVE:14,SINK:-2.5,DRAG:0.8,COST:0.55,VMAX:42,SLOPE:9};
 const me={x:0,y:0,z:0,yaw:0,speed:0,vy:0,grounded:true,lastRise:0,steerS:0,stun:0,stunDur:1,hitCd:0,spin:0};
 let shake=0;
 function bonk(t){me.stun=me.stunDur=t;me.hitCd=t+0.4;me.speed=-6;shake=0.4;burst(me.x,me.y+1,me.z,yellow,14);audio.bonk();flash('Bonk!',650);try{navigator.vibrate&&navigator.vibrate(80)}catch{}}
@@ -531,7 +531,7 @@ function physics(dt,inp){
   if(can&&pull>0.3&&me.speed>=P.TAKEOFF){me.grounded=false;me.vy=5+pull*3}
  }
  if(!me.grounded){
-  let vyT=me.speed<P.LIFT?-2-(P.LIFT-me.speed)*0.7:(pull>0.05?pull*P.CLIMB:pull<-0.05?pull*P.DIVE:-2.5);if(me.stun>0)vyT=-4;
+  let vyT=me.speed<P.LIFT?-2-(P.LIFT-me.speed)*0.7:P.SINK+pull*(pull>0?P.CLIMB-P.SINK:P.DIVE+P.SINK);if(me.stun>0)vyT=-4;
   me.vy+=(vyT-me.vy)*Math.min(1,dt*2.2);
   me.speed-=(me.vy>0?me.vy*P.COST:me.vy*P.COST*0.8)*dt+P.DRAG*dt;me.speed=clamp(me.speed,me.stun>0?-10:0,P.VMAX);
  }
