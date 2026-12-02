@@ -506,7 +506,7 @@ function readInput(){
 }
 
 // ================= FLIGHT MODEL
-const P={HOVER:0.8,ACC:9,ROUGH:0.55,GMAX:26,GMAX_ROUGH:16,FRICT:3,BRAKE:12,TAKEOFF:13,LIFT:11,CLIMB:13,DIVE:14,SINK:-2.5,DRAG:0.8,COST:0.55,VMAX:42,SLOPE:9};
+const P={HOVER:0.8,ACC:9,ROUGH:0.55,GMAX:26,GMAX_ROUGH:16,FRICT:3,BRAKE:12,TAKEOFF:13,LIFT:11,CLIMB:13,DIVE:14,SINK:-2.5,FALL:14,DRAG:0.8,COST:0.55,VMAX:42,SLOPE:9};
 const me={x:0,y:0,z:0,yaw:0,speed:0,vy:0,grounded:true,lastRise:0,steerS:0,stun:0,stunDur:1,hitCd:0,spin:0};
 let shake=0;
 function bonk(t){me.stun=me.stunDur=t;me.hitCd=t+0.4;me.speed=-6;shake=0.4;burst(me.x,me.y+1,me.z,yellow,14);audio.bonk();flash('Bonk!',650);try{navigator.vibrate&&navigator.vibrate(80)}catch{}}
@@ -545,7 +545,7 @@ function physics(dt,inp){
   else{const rise=(ng-g0)/dt;me.lastRise+=(rise-me.lastRise)*Math.min(1,dt*20);me.y=ng+P.HOVER;me.vy=0}
  }
  if(!me.grounded){
-  if(ng===VOID)me.vy-=14*dt; // nothing below (also under an island over the void): fall
+  if(ng===VOID)me.vy-=P.FALL*dt; // nothing below (also under an island over the void): fall
   const py=me.y;me.y+=me.vy*dt;const g=groundAt(me.x,me.z,me.y),l=surfL;
   if(g!==VOID&&me.y<g+P.HOVER){
    const pt=groundL(l,px,pz),pu=underL(l,px,pz),wasUnder=pt===VOID||py<pu-UNDER_GAP; // where was she relative to this layer a moment ago?
@@ -975,6 +975,23 @@ const toW=(sx,sy)=>{const r=ec.getBoundingClientRect();return[(sx-r.width/2)/ed.
 const hCol=(h,rough,a=1)=>{const t=clamp((h+15)/45,0,1),l=18+t*40;return`hsla(${rough?62:105},${rough?28:40}%,${l}%,${a})`};
 const heatCol=n=>n>=3?'#E24B4A':n===2?'#EF9F27':n===1?'#378ADD':'#555';
 function rectCorners(a){const r=a.rot*D2R,fx=Math.sin(r),fz=Math.cos(r),rx=fz,rz=-fx;return[[-1,-1],[1,-1],[1,1],[-1,1]].map(([s,t])=>[a.x+fx*a.l/2*t+rx*a.w/2*s,a.z+fz*a.l/2*t+rz*a.w/2*s])}
+// jump reach (editor): same-height jump over void, rolling off the rim, then a steady pull; uses the flight rule of physics(); height differences are ignored
+const reachCache=new Map();
+function jumpDist(v){const k=Math.round(v*10);if(reachCache.has(k))return reachCache.get(k);let best=0;const dt=1/60;
+ for(let q=0.3;q<0.81;q+=0.02){let x=0,y=0,vy=0,sp=v;for(let t=0;t<120;t+=dt){const vt=sp<P.LIFT?-2-(P.LIFT-sp)*0.7:P.SINK+q*(P.CLIMB-P.SINK);vy+=(vt-vy)*dt*2.2;sp=clamp(sp-(vy>0?vy*P.COST:vy*P.COST*0.8)*dt-P.DRAG*dt,0,P.VMAX);vy-=P.FALL*dt;y+=vy*dt;x+=sp*dt;if(y<-1.8)break;best=Math.max(best,x)}}
+ reachCache.set(k,Math.round(best));return Math.round(best)}
+// take-off speed from the longest straight run-up on an area (from standstill, flat), and the fastest take-off anywhere (steepest downhill on smooth ground)
+function runSpeed(a){const rough=a.rough===true||a.rough==='rough',acc=P.ACC*(rough?P.ROUGH:1);const L=a.shape==='circle'||a.shape==='hill'?2*a.r:a.shape==='rect'?Math.hypot(a.w,a.l):a.pts.reduce((n,p,j)=>j?n+Math.hypot(p[0]-a.pts[j-1][0],p[1]-a.pts[j-1][1]):0,0);return{v:Math.min(rough?P.GMAX_ROUGH:P.GMAX,Math.sqrt(2*acc*L)),rough}}
+const MAX_TAKEOFF=P.GMAX+0.6*P.SLOPE/0.8; // steepest slope you stay on drops 0.6 per metre; above GMAX the extra speed decays at 0.8 per m/s
+const reachCv=document.createElement('canvas'),rx=reachCv.getContext('2d');
+function drawReach(a){const s=ed.view.s,rs=runSpeed(a),est=jumpDist(rs.v),max=jumpDist(MAX_TAKEOFF);reachCv.width=ec.width;reachCv.height=ec.height;const dpr=ec.width/Math.max(1,ec.getBoundingClientRect().width);
+ const ring=(d,col)=>{rx.setTransform(dpr,0,0,dpr,0,0);rx.clearRect(0,0,ec.width,ec.height);rx.lineCap=rx.lineJoin='round';
+  for(const [op,grow] of [['source-over',d*s],['destination-out',d*s-2]]){rx.globalCompositeOperation=op;rx.fillStyle=rx.strokeStyle=op==='source-over'?col:'#000';rx.beginPath();
+   if(a.shape==='circle'||a.shape==='hill'){rx.arc(...toS(a.x,a.z),a.r*s+grow,0,TAU);rx.fill()}
+   else if(a.shape==='rect'){rectCorners(a).forEach((p,j)=>j?rx.lineTo(...toS(...p)):rx.moveTo(...toS(...p)));rx.closePath();rx.fill();rx.lineWidth=2*grow;rx.stroke()}
+   else{a.pts.forEach((p,j)=>j?rx.lineTo(...toS(p[0],p[1])):rx.moveTo(...toS(p[0],p[1])));rx.lineWidth=a.w*s+2*grow;rx.stroke()}}
+  rx.globalCompositeOperation='source-over';ex.save();ex.setTransform(1,0,0,1,0,0);ex.drawImage(reachCv,0,0);ex.restore()};
+ ring(max,'rgba(143,208,255,.7)');if(est>5)ring(est,'rgba(255,210,122,.95)');}
 function edDraw(){
  if(!ed.on)return;$('sg').classList.toggle('hidden',!ed.story);if(ed.story)sgRender();const r=ec.getBoundingClientRect(),W2=r.width,H2=r.height,s=ed.view.s;ex.clearRect(0,0,W2,H2);ex.fillStyle='#141127';ex.fillRect(0,0,W2,H2);
  // grid every 10 m
@@ -996,6 +1013,8 @@ function edDraw(){
   else if(a.shape==='rect'){const r2=a.rot*D2R,fx=Math.sin(r2),fz=Math.cos(r2);const [ax,ay]=toS(a.x-fx*a.l*0.4,a.z-fz*a.l*0.4),[bx,by]=toS(a.x+fx*a.l*0.4,a.z+fz*a.l*0.4);ex.fillText(`${a.h0}`,ax,ay+4);ex.fillText(`${a.h1} ▸`,bx,by+4)}
   if(ptsShape(a)&&sel)a.pts.forEach((p,j)=>{const [px,py]=toS(p[0],p[1]);ex.beginPath();ex.arc(px,py,j===ed.selPt?9:7,0,TAU);ex.fillStyle=j===ed.selPt?'#ffd27a':'#fff';ex.fill();ex.fillStyle='#141127';ex.fillText(`${p[2]}`,px,py+4);ex.fillStyle='rgba(255,255,255,.75)'});
  });
+ // jump reach of the selected ground area (same height, steady pull)
+ ex.globalAlpha=1;if(!ed.story&&ed.sel&&ed.sel.k==='g'&&level.ground[ed.sel.i])drawReach(level.ground[ed.sel.i]);
  // objects
  ex.globalAlpha=1;
  level.objects.forEach((o,i)=>{if(lay(o)>ed.layer)return;ex.globalAlpha=lay(o)<ed.layer?0.28:1;const [x,y]=toS(o.x,o.z),sel=isSel('o',i),n=(o.tags||[]).length;ex.lineWidth=1.5;ex.strokeStyle=sel?'#ffd27a':ed.overlay&&!n?'#ff6b6b':'rgba(0,0,0,.6)';ex.setLineDash([]);
